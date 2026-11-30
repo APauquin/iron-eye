@@ -3,6 +3,7 @@ import type { BodyPart, Lift, Priority } from "../types.ts";
 export const MAX_CLIP_SECONDS = 6;
 export const MIN_CLIP_SECONDS = 0.8;
 export const FRAME_COUNT = 6;
+export const CHECK_FRAMES = 8; // frames sampled by the quick format check
 export const MAX_UPLOAD_MB = 300;
 
 export const BODY_PARTS: BodyPart[] = ["head", "torso", "arms", "femur", "shin", "feet"];
@@ -16,6 +17,7 @@ export const LIFTS: Lift[] = [
     tip: "Film from the side — full body in frame",
     colour: "#E05C1A",
     available: true,
+    idealView: "side",
     guidelines: [
       "Camera: side-on view, around hip height.",
       "Frame: full body visible from feet to head, including the bar for the whole rep.",
@@ -32,6 +34,7 @@ export const LIFTS: Lift[] = [
     tip: "Film 45° or side-on — include feet",
     colour: "#2D7DD2",
     available: true,
+    idealView: "side",
     guidelines: [
       "Camera: 45° rear/front angle or side-on, around hip height.",
       "Frame: include feet, knees, hips, torso, and head during the full rep.",
@@ -48,6 +51,7 @@ export const LIFTS: Lift[] = [
     tip: "Film from the side — bench level",
     colour: "#3DAA6E",
     available: false,
+    idealView: "side",
     guidelines: [
       "Camera: side-on view at bench level.",
       "Frame: include wrists, elbows, shoulders, chest, bench, and bar path.",
@@ -64,6 +68,7 @@ export const LIFTS: Lift[] = [
     tip: "Film from the side — full body in frame",
     colour: "#F59E0B",
     available: false,
+    idealView: "side",
     guidelines: [
       "Camera: side-on view, around chest height.",
       "Frame: full body visible from feet to hands overhead, including the bar path.",

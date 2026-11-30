@@ -11,6 +11,8 @@ export interface Lift {
   tip: string;
   colour: string;
   available: boolean;
+  /** The camera angle that gives the most reliable analysis for this lift. */
+  idealView: "side" | "front";
   guidelines: string[];
   trimHint: string;
 }

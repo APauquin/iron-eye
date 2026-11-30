@@ -108,7 +108,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 - [x] Bar speed, bar path and lift phases from every frame, computed locally
 - [x] Smoothed, view-aware skeleton overlay with bar trail (MediaPipe full model)
 - [ ] Frame-by-frame player with the skeleton and bar path drawn over the video
-- [ ] Camera-angle detection with warnings when a view can't judge something
+- [x] Quick format check before analysis: camera angle, lifter cut off, too far away, hands hidden
 - [ ] Joint angles (hip, knee, back) at each phase
 - [ ] Send the measurements to the AI coach (and fewer, smaller frames)
 - [ ] Plate tracking with OpenCV for a more exact bar path

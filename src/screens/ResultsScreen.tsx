@@ -10,6 +10,7 @@ import { COLOURS, FONT_DISPLAY } from "../theme.ts";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { barPoint, detectView, segmentsFor, smoothPoses } from "../lib/skeleton.ts";
+import type { FormatIssue } from "../lib/formatCheck.ts";
 import type { ViewInfo } from "../lib/skeleton.ts";
 import type { AnalysisResult, BodyPart, ClipCapture, Correction, Lift, MotionResult } from "../types.ts";
 
@@ -20,18 +21,24 @@ interface ResultsScreenProps {
   motionError: string | null;
   coach: AnalysisResult | null;
   coachError: string | null;
+  /** Format problems the user chose to ignore; repeated here so the numbers are read with care. */
+  formatIssues: FormatIssue[];
   onAnalyseAnother: () => void;
   onChangeLift: () => void;
 }
 
 const divider = <div style={{ width: "100%", height: 1, background: "#161616", margin: "4px 0 22px" }} />;
 
-export default function ResultsScreen({ lift, capture, motion, motionError, coach, coachError, onAnalyseAnother, onChangeLift }: ResultsScreenProps) {
+export default function ResultsScreen({ lift, capture, motion, motionError, coach, coachError, formatIssues, onAnalyseAnother, onChangeLift }: ResultsScreenProps) {
   const problemParts = new Set<BodyPart>(
     (coach?.corrections ?? []).flatMap((c) => c.bodyParts).filter((part) => BODY_PARTS.includes(part)),
   );
   const corrections = [...(coach?.corrections ?? [])].sort((a, b) => PRIORITY_STYLES[a.priority].order - PRIORITY_STYLES[b.priority].order);
-  const notices = [...(motion?.warnings ?? []), ...(motionError ? [motionError] : [])];
+  const notices = [
+    ...formatIssues.map((issue) => `${issue.title}: ${issue.impact}`),
+    ...(motion?.warnings ?? []),
+    ...(motionError ? [motionError] : []),
+  ];
 
   return (
     <Shell accent={lift.colour}>

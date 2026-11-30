@@ -1,46 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { RawPose } from "../types.ts";
 import { at, barPoint, detectView, L, segmentsFor, smoothPoses } from "./skeleton.ts";
+import { facing, pose, sideOn } from "./testPoses.ts";
 
 const W = 720;
 const H = 1280;
-
-/** A pose with every joint at the centre, then the given joints moved. */
-function pose(joints: Record<number, [number, number, number?]> = {}, visibility = 0.9): number[][] {
-  const p = Array.from({ length: 33 }, () => [0.5, 0.5, visibility]);
-  for (const [index, [x, y, v]] of Object.entries(joints)) p[Number(index)] = [x, y, v ?? visibility];
-  return p;
-}
-
-/** Side-on lifter: shoulders and hips stacked on top of each other. */
-function sideOn(nearVisibility: [number, number] = [0.95, 0.4]): number[][] {
-  const [left, right] = nearVisibility;
-  const joints: Record<number, [number, number, number]> = {};
-  for (const [joint, y] of [
-    [L.shoulder, 0.3],
-    [L.elbow, 0.4],
-    [L.wrist, 0.3],
-    [L.hip, 0.55],
-    [L.knee, 0.7],
-    [L.ankle, 0.85],
-  ] as const) {
-    joints[at(joint, 0)] = [0.5, y, left];
-    joints[at(joint, 1)] = [0.51, y, right];
-  }
-  return pose(joints);
-}
-
-/** Lifter facing the camera: shoulders wide apart. */
-function facing(): number[][] {
-  return pose({
-    [at(L.shoulder, 0)]: [0.65, 0.3],
-    [at(L.shoulder, 1)]: [0.35, 0.3],
-    [at(L.hip, 0)]: [0.6, 0.55],
-    [at(L.hip, 1)]: [0.4, 0.55],
-    [at(L.wrist, 0)]: [0.7, 0.3],
-    [at(L.wrist, 1)]: [0.3, 0.32],
-  });
-}
 
 const wristX = (p: RawPose) => p![at(L.wrist, 0)][0];
 

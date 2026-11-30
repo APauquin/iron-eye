@@ -8,6 +8,7 @@ import TopBar from "../components/TopBar.tsx";
 import VideoTrimmer from "../components/VideoTrimmer.tsx";
 import { FILMING_TIPS, MAX_CLIP_SECONDS, MAX_UPLOAD_MB, MIN_CLIP_SECONDS } from "../config/lifts.ts";
 import { COLOURS, FONT_DISPLAY } from "../theme.ts";
+import type { FormatIssue } from "../lib/formatCheck.ts";
 import type { Lift, TrimWindow, VideoFile } from "../types.ts";
 
 interface UploadScreenProps {
@@ -16,11 +17,15 @@ interface UploadScreenProps {
   trim: TrimWindow;
   heightCm: number | null;
   error: string | null;
+  /** Problems found by the quick format check, shown before the full analysis runs. */
+  formatIssues: FormatIssue[] | null;
   onFileChange: (file: File | null) => void;
   onTrimChange: (trim: TrimWindow) => void;
   onHeightChange: (value: number | null) => void;
   onError: (message: string | null) => void;
   onAnalyse: () => void;
+  onAnalyseAnyway: () => void;
+  onDismissIssues: () => void;
   onBack: () => void;
 }
 
@@ -30,11 +35,14 @@ export default function UploadScreen({
   trim,
   heightCm,
   error,
+  formatIssues,
   onFileChange,
   onTrimChange,
   onHeightChange,
   onError,
   onAnalyse,
+  onAnalyseAnyway,
+  onDismissIssues,
   onBack,
 }: UploadScreenProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -205,6 +213,39 @@ export default function UploadScreen({
         </div>
         <div style={{ height: 18 }} />
       </Shell>
+
+      {formatIssues && formatIssues.length > 0 && (
+        <Modal
+          lift={lift}
+          title="Check your video"
+          primaryLabel="Use another video"
+          secondaryLabel="Analyse anyway"
+          onPrimary={() => {
+            onDismissIssues();
+            changeVideo();
+          }}
+          onSecondary={onAnalyseAnyway}
+        >
+          <p style={{ fontSize: 13, color: "#999", lineHeight: 1.55, marginBottom: 14 }}>
+            This clip may not give a reliable analysis. For the best results, re-film it and upload again.
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {formatIssues.map((issue) => (
+              <div key={issue.id} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <i className="ti ti-alert-triangle" style={{ fontSize: 16, color: "#F59E0B", flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: "#E8E8E8" }}>{issue.title}</div>
+                  <div style={{ fontSize: 12, color: "#888", lineHeight: 1.5, marginTop: 2 }}>{issue.impact}</div>
+                  <div style={{ fontSize: 12, color: lift.colour, lineHeight: 1.5, marginTop: 4 }}>
+                    <i className="ti ti-bulb" style={{ marginRight: 4 }} aria-hidden="true" />
+                    {issue.fix}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
 
       {pendingFile && (
         <Modal

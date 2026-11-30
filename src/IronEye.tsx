@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { FRAME_COUNT, MAX_CLIP_SECONDS, MIN_CLIP_SECONDS } from "./config/lifts.ts";
+import { CHECK_FRAMES, FRAME_COUNT, MAX_CLIP_SECONDS, MIN_CLIP_SECONDS } from "./config/lifts.ts";
 import { analyseFrames, analyseMotion } from "./lib/api.ts";
-import { captureClip } from "./lib/frames.ts";
+import { checkFormat } from "./lib/formatCheck.ts";
+import type { FormatIssue } from "./lib/formatCheck.ts";
+import { captureClip, sampleClip } from "./lib/frames.ts";
 import { getPoseLandmarker } from "./lib/pose.ts";
 import { loadHeightCm, saveHeightCm } from "./lib/storage.ts";
 import AnalysingScreen from "./screens/AnalysingScreen.tsx";
@@ -28,6 +30,8 @@ export default function IronEye() {
   const [coachError, setCoachError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [formatIssues, setFormatIssues] = useState<FormatIssue[] | null>(null);
+  const [acceptedIssues, setAcceptedIssues] = useState<FormatIssue[]>([]);
 
   const selectLift = (selected: Lift) => {
     if (!selected.available) return;
@@ -40,6 +44,7 @@ export default function IronEye() {
     if (video) URL.revokeObjectURL(video.url);
     setVideo(next ? { file: next, url: URL.createObjectURL(next) } : null);
     setTrim(EMPTY_TRIM);
+    setFormatIssues(null);
   };
 
   const changeHeight = (value: number | null) => {
@@ -47,15 +52,29 @@ export default function IronEye() {
     saveHeightCm(value);
   };
 
-  const analyse = async () => {
+  /** Quick format check first (unless the user chose to go ahead anyway), then the full analysis. */
+  const analyse = async (skipCheck = false) => {
     if (!video || !lift) return;
+    const accepted = skipCheck ? (formatIssues ?? []) : [];
     const clipLength = trim.end - trim.start;
     if (clipLength < MIN_CLIP_SECONDS) return setError(`Clip must be at least ${MIN_CLIP_SECONDS}s long.`);
     if (clipLength > MAX_CLIP_SECONDS + 0.1) return setError(`Clip can't exceed ${MAX_CLIP_SECONDS}s.`);
 
     setError(null);
+    setFormatIssues(null);
     setStep("analysing");
     try {
+      if (!skipCheck) {
+        setStatus("Checking your video…");
+        const sample = await sampleClip(video.file, trim.start, trim.end, CHECK_FRAMES);
+        const report = checkFormat(sample.poses, sample.width, sample.height, lift);
+        if (report.issues.length > 0) {
+          setFormatIssues(report.issues);
+          setStep("upload");
+          return;
+        }
+      }
+      setAcceptedIssues(accepted);
       setStatus("Loading the pose model…");
       const captured = await captureClip(video.file, trim.start, trim.end, FRAME_COUNT, (done, total) =>
         setStatus(`Tracking your lift · frame ${done} of ${total}`),
@@ -112,6 +131,7 @@ export default function IronEye() {
         motionError={motionError}
         coach={coach}
         coachError={coachError}
+        formatIssues={acceptedIssues}
         onAnalyseAnother={analyseAnother}
         onChangeLift={reset}
       />
@@ -125,11 +145,14 @@ export default function IronEye() {
       trim={trim}
       heightCm={heightCm}
       error={error}
+      formatIssues={formatIssues}
       onFileChange={changeFile}
       onTrimChange={setTrim}
       onHeightChange={changeHeight}
       onError={setError}
-      onAnalyse={analyse}
+      onAnalyse={() => analyse()}
+      onAnalyseAnyway={() => analyse(true)}
+      onDismissIssues={() => setFormatIssues(null)}
       onBack={reset}
     />
   );

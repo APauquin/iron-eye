@@ -83,3 +83,30 @@ export async function captureClip(
   }
   return capture;
 }
+
+/**
+ * Quick format check: track the lifter in a handful of evenly spaced frames.
+ * Takes a second or two, versus the full capture's 30 frames per second.
+ */
+export async function sampleClip(file: File, start: number, end: number, count: number): Promise<Pick<ClipCapture, "poses" | "width" | "height">> {
+  const landmarker = await getPoseLandmarker();
+  const { video, url } = await loadVideo(file);
+  const from = Math.max(0, start);
+  const to = Math.min(end, video.duration - 0.001);
+  const stepMs = ((to - from) / (count - 1)) * 1000;
+  const timelineStart = reserveTimeline(stepMs * (count - 1));
+  const poses: ClipCapture["poses"] = [];
+  try {
+    for (let i = 0; i < count; i++) {
+      await seek(video, from + (i * stepMs) / 1000);
+      const landmarks = landmarker.detectForVideo(video, timelineStart + Math.round(i * stepMs)).landmarks[0] ?? null;
+      poses.push(landmarks ? landmarks.map((p) => [p.x, p.y, p.visibility ?? 0]) : null);
+    }
+  } catch (err) {
+    resetPoseLandmarker();
+    throw new Error("Couldn't check this video. Please try again.", { cause: err });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  return { poses, width: video.videoWidth, height: video.videoHeight };
+}
