@@ -8,7 +8,10 @@ import VelocityChart from "../components/VelocityChart.tsx";
 import { BODY_PARTS, PRIORITY_STYLES } from "../config/lifts.ts";
 import { COLOURS, FONT_DISPLAY } from "../theme.ts";
 import type { ReactNode } from "react";
-import type { AnalysisResult, BodyPart, ClipCapture, Correction, Lift, MotionResult, Pose } from "../types.ts";
+import { useMemo } from "react";
+import { barPoint, detectView, segmentsFor, smoothPoses } from "../lib/skeleton.ts";
+import type { ViewInfo } from "../lib/skeleton.ts";
+import type { AnalysisResult, BodyPart, ClipCapture, Correction, Lift, MotionResult } from "../types.ts";
 
 interface ResultsScreenProps {
   lift: Lift;
@@ -58,8 +61,7 @@ export default function ResultsScreen({ lift, capture, motion, motionError, coac
 
         {capture.keyFrames.length > 0 && (
           <Section colour={lift.colour} icon="ti-camera" title="Key frames">
-            <Legend />
-            <FrameStrip frames={capture.keyFrames} poses={capture.keyPoses} problemParts={problemParts} width={capture.width} height={capture.height} />
+            <FrameStrip capture={capture} problemParts={problemParts} colour={lift.colour} />
           </Section>
         )}
 
@@ -167,62 +169,98 @@ function Notices({ messages }: { messages: string[] }) {
   );
 }
 
-function Legend() {
-  const swatch = (colour: string, label: string) => (
+const VIEW_LABELS: Record<ViewInfo["view"], string> = { side: "Side view", angled: "Angled view", front: "Front / back view" };
+
+function Legend({ colour, view }: { colour: string; view: ViewInfo["view"] }) {
+  const swatch = (swatchColour: string, label: string, dashed = false) => (
     <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
-      <span style={{ width: 12, height: 3, background: colour, borderRadius: 2 }} /> {label}
+      <span
+        style={{
+          width: 14,
+          height: 0,
+          borderTop: `3px ${dashed ? "dashed" : "solid"} ${swatchColour}`,
+          opacity: dashed ? 0.65 : 1,
+        }}
+      />
+      {label}
     </span>
   );
   return (
-    <div style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 11, color: "#777", alignItems: "center" }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginBottom: 12, fontSize: 11, color: "#777", alignItems: "center" }}>
       {swatch(COLOURS.good, "Good")}
       {swatch(COLOURS.bad, "Issue area")}
+      {swatch("#9a9a9a", "Unsure", true)}
+      {swatch(colour, "Bar path")}
+      <span style={{ marginLeft: "auto", color: "#999", border: "1px solid #2a2a2a", borderRadius: 4, padding: "2px 7px", fontSize: 10, letterSpacing: "0.06em" }}>
+        {VIEW_LABELS[view]}
+      </span>
     </div>
   );
 }
 
 interface FrameStripProps {
-  frames: string[];
-  poses: Pose[];
+  capture: ClipCapture;
   problemParts: Set<BodyPart>;
-  width: number;
-  height: number;
+  colour: string;
 }
 
-function FrameStrip({ frames, poses, problemParts, width, height }: FrameStripProps) {
-  const total = String(frames.length).padStart(2, "0");
+function FrameStrip({ capture, problemParts, colour }: FrameStripProps) {
+  const { keyFrames, keyIndices, width, height } = capture;
+  // Smoothed over neighbouring frames, so a single bad detection doesn't distort the figure.
+  const poses = useMemo(() => smoothPoses(capture.poses), [capture.poses]);
+  const info = useMemo(() => detectView(poses, width, height), [poses, width, height]);
+  const segments = useMemo(() => segmentsFor(info), [info]);
+  const barTrack = useMemo(() => poses.map((pose) => barPoint(pose, info)), [poses, info]);
+
+  const total = String(keyFrames.length).padStart(2, "0");
   // Show each frame at its real shape so the skeleton overlay lines up with the body.
   const cardWidth = height >= width ? 200 : 300;
   return (
-    <div
-      className="frame-strip"
-      style={{ display: "flex", gap: 10, overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -18px", padding: "0 18px", scrollbarWidth: "none" }}
-    >
-      {frames.map((frame, i) => (
-        <div key={i} className="frame-card" style={{ width: cardWidth, borderRadius: 12, overflow: "hidden", border: `1px solid ${COLOURS.border}`, background: COLOURS.surface }}>
-          <div style={{ position: "relative", aspectRatio: `${width} / ${height}`, background: "#000" }}>
-            <img src={`data:image/jpeg;base64,${frame}`} alt={`Frame ${i + 1}`} style={{ width: "100%", height: "100%", objectFit: "fill", display: "block" }} />
-            <SkeletonOverlay pose={poses[i] ?? null} problemParts={problemParts} />
-            <div
-              style={{
-                position: "absolute",
-                top: 8,
-                left: 8,
-                background: "#000000B0",
-                color: "#fff",
-                padding: "3px 8px",
-                borderRadius: 4,
-                fontSize: 10,
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-              }}
-            >
-              {String(i + 1).padStart(2, "0")} / {total}
+    <>
+      <Legend colour={colour} view={info.view} />
+      <div
+        className="frame-strip"
+        style={{ display: "flex", gap: 10, overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -18px", padding: "0 18px", scrollbarWidth: "none" }}
+      >
+        {keyFrames.map((frame, i) => {
+          const index = keyIndices[i];
+          const trail = barTrack.slice(0, index + 1).filter((p): p is [number, number] => p !== null);
+          return (
+            <div key={i} className="frame-card" style={{ width: cardWidth, borderRadius: 12, overflow: "hidden", border: `1px solid ${COLOURS.border}`, background: COLOURS.surface }}>
+              <div style={{ position: "relative", aspectRatio: `${width} / ${height}`, background: "#000" }}>
+                <img src={`data:image/jpeg;base64,${frame}`} alt={`Frame ${i + 1}`} style={{ width: "100%", height: "100%", objectFit: "fill", display: "block" }} />
+                <SkeletonOverlay
+                  pose={poses[index] ?? null}
+                  width={width}
+                  height={height}
+                  info={info}
+                  segments={segments}
+                  problemParts={problemParts}
+                  colour={colour}
+                  trail={trail}
+                />
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    left: 8,
+                    background: "#000000B0",
+                    color: "#fff",
+                    padding: "3px 8px",
+                    borderRadius: 4,
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: "0.1em",
+                  }}
+                >
+                  {String(i + 1).padStart(2, "0")} / {total} · {(capture.timestamps[index] - capture.timestamps[0]).toFixed(1)}s
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      ))}
-    </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

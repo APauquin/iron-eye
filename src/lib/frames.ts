@@ -55,7 +55,7 @@ export async function captureClip(
   const total = Math.max(2, Math.floor((to - from) * SAMPLE_RATE) + 1);
   const keyIndices = new Set(Array.from({ length: keyFrameCount }, (_, i) => Math.round((i * (total - 1)) / (keyFrameCount - 1))));
 
-  const capture: ClipCapture = { timestamps: [], poses: [], width: canvas.width, height: canvas.height, keyFrames: [], keyPoses: [] };
+  const capture: ClipCapture = { timestamps: [], poses: [], width: canvas.width, height: canvas.height, keyFrames: [], keyIndices: [] };
   const timelineStart = reserveTimeline(((total - 1) / SAMPLE_RATE) * 1000);
   try {
     for (let i = 0; i < total; i++) {
@@ -70,7 +70,7 @@ export async function captureClip(
       if (keyIndices.has(i)) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         capture.keyFrames.push(canvas.toDataURL("image/jpeg", JPEG_QUALITY).split(",")[1]);
-        capture.keyPoses.push(landmarks);
+        capture.keyIndices.push(i);
       }
       onProgress(i + 1, total);
     }

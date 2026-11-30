@@ -28,7 +28,7 @@ The Anthropic API key and the coaching prompt live only on the server, never in 
 
 - **Frontend:** React 19, TypeScript, Vite, MediaPipe Pose Landmarker
 - **Backend:** Python 3.11+, FastAPI, Pydantic v2, numpy, Anthropic SDK
-- **Quality:** pytest, ruff, mypy (strict), ESLint, TypeScript strict mode
+- **Quality:** pytest, Vitest, ruff, mypy (strict), ESLint, TypeScript strict mode
 - **Model:** Claude Haiku 4.5, roughly $0.01 per analysis
 
 ## Project layout
@@ -38,7 +38,7 @@ src/
   IronEye.tsx          app flow and state
   screens/             Select, Upload, Analysing, Results
   components/          VideoTrimmer, SkeletonOverlay, Modal, ...
-  lib/                 full-clip pose capture, API client, chart helpers
+  lib/                 full-clip pose capture, skeleton logic, API client, chart helpers
   config/lifts.ts      lift definitions, filming guidelines, limits
 server/
   app/main.py          FastAPI routes
@@ -91,7 +91,7 @@ curl http://localhost:8000/api/usage
 cd server && ruff check . && ruff format --check . && mypy app && pytest
 
 # frontend
-npm run lint && npm run typecheck && npm run build
+npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 ## Status
@@ -106,6 +106,7 @@ npm run lint && npm run typecheck && npm run build
 ## Roadmap
 
 - [x] Bar speed, bar path and lift phases from every frame, computed locally
+- [x] Smoothed, view-aware skeleton overlay with bar trail (MediaPipe full model)
 - [ ] Frame-by-frame player with the skeleton and bar path drawn over the video
 - [ ] Camera-angle detection with warnings when a view can't judge something
 - [ ] Joint angles (hip, knee, back) at each phase

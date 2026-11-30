@@ -3,8 +3,10 @@ import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
 // Must match the installed @mediapipe/tasks-vision version in package.json.
 const MEDIAPIPE_VERSION = "0.10.35";
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+// "full" is the middle of MediaPipe's three pose models: clearly more accurate than "lite"
+// with plates and the bar in the way, at roughly twice the processing time.
 const MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
 
 let landmarkerPromise: Promise<PoseLandmarker> | null = null;
 

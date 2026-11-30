@@ -1,5 +1,3 @@
-import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
-
 export type LiftId = "deadlift" | "squat" | "bench" | "overhead";
 export type BodyPart = "head" | "torso" | "arms" | "femur" | "shin" | "feet";
 export type Priority = "high" | "medium" | "low";
@@ -38,7 +36,8 @@ export interface TrimWindow {
   duration: number;
 }
 
-export type Pose = NormalizedLandmark[] | null;
+/** 33 MediaPipe landmarks as [x, y, visibility] (x and y from 0 to 1), or null when nobody was detected. */
+export type RawPose = number[][] | null;
 
 /** An uploaded video plus the object URL used to preview it. */
 export interface VideoFile {
@@ -49,13 +48,13 @@ export interface VideoFile {
 /** Per-frame pose data captured from the whole trimmed clip. */
 export interface ClipCapture {
   timestamps: number[];
-  /** 33 landmarks per frame as [x, y, visibility], or null when nobody was detected. */
-  poses: (number[][] | null)[];
+  poses: RawPose[];
   width: number;
   height: number;
   /** Evenly spaced JPEG frames (base64) for the results strip and the AI coach. */
   keyFrames: string[];
-  keyPoses: Pose[];
+  /** Which entry of `poses` each key frame was taken from. */
+  keyIndices: number[];
 }
 
 /** Bar path and speed, computed locally by the backend from the pose data. */
