@@ -1,5 +1,7 @@
 # Iron Eye
 
+[![CI](https://github.com/APauquin/iron-eye/actions/workflows/ci.yml/badge.svg)](https://github.com/APauquin/iron-eye/actions/workflows/ci.yml)
+
 AI form coach for barbell lifts. Film a squat or deadlift, trim it to one rep, and Iron Eye tracks every frame to measure **bar speed, bar path and lift phases** locally, at no AI cost. An AI coach then adds a summary, prioritized corrections and cues, with a pose skeleton drawn over key frames.
 
 ## How it works
@@ -85,6 +87,8 @@ curl http://localhost:8000/api/usage
 ```
 
 ## Checks
+
+All of these run automatically on GitHub for every push and pull request (see `.github/workflows/ci.yml`). To run them locally:
 
 ```bash
 # backend
