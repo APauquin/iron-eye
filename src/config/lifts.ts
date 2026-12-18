@@ -1,6 +1,6 @@
 import type { BodyPart, Lift, Priority } from "../types.ts";
 
-export const MAX_CLIP_SECONDS = 6;
+export const MAX_CLIP_SECONDS = 10; // 300 frames at 30/s; the server accepts up to 900
 export const MIN_CLIP_SECONDS = 0.8;
 export const FRAME_COUNT = 6;
 export const CHECK_FRAMES = 8; // frames sampled by the quick format check
