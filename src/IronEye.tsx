@@ -7,7 +7,7 @@ import { coachContext, lifterBox, pickCoachMoments } from "./lib/coach.ts";
 import { captureClip, grabFrames, sampleClip } from "./lib/frames.ts";
 import { getPoseLandmarker } from "./lib/pose.ts";
 import { cleanPoses } from "./lib/skeleton.ts";
-import { loadHeightCm, saveHeightCm } from "./lib/storage.ts";
+import { loadCoachOn, loadHeightCm, saveCoachOn, saveHeightCm } from "./lib/storage.ts";
 import AnalysingScreen from "./screens/AnalysingScreen.tsx";
 import ResultsScreen from "./screens/ResultsScreen.tsx";
 import SelectScreen from "./screens/SelectScreen.tsx";
@@ -25,6 +25,8 @@ export default function IronEye() {
   const [video, setVideo] = useState<VideoFile | null>(null);
   const [trim, setTrim] = useState<TrimWindow>(EMPTY_TRIM);
   const [heightCm, setHeightCm] = useState<number | null>(loadHeightCm);
+  const [coachOn, setCoachOn] = useState<boolean>(loadCoachOn);
+  const [coachSkipped, setCoachSkipped] = useState(false);
   const [capture, setCapture] = useState<ClipCapture | null>(null);
   const [motion, setMotion] = useState<MotionResult | null>(null);
   const [motionError, setMotionError] = useState<string | null>(null);
@@ -52,6 +54,11 @@ export default function IronEye() {
   const changeHeight = (value: number | null) => {
     setHeightCm(value);
     saveHeightCm(value);
+  };
+
+  const changeCoach = (on: boolean) => {
+    setCoachOn(on);
+    saveCoachOn(on);
   };
 
   /** Quick format check first (unless the user chose to go ahead anyway), then the full analysis. */
@@ -89,8 +96,10 @@ export default function IronEye() {
 
       // The coach sees the key moments of the rep, cropped to the lifter, with the measurements.
       // If the rep couldn't be measured, it falls back to the evenly spaced key frames.
-      setStatus("Getting coach notes…");
-      const coachRequest = async () => {
+      // With coach notes switched off, nothing is sent at all.
+      if (coachOn) setStatus("Getting coach notes…");
+      const coachRequest = async (): Promise<AnalysisResult | null> => {
+        if (!coachOn) return null;
         if (!(await coachEnabled())) throw new Error("Coach notes are switched off.");
         if (motionOutcome.status === "fulfilled") {
           const moments = pickCoachMoments(motionOutcome.value, lift.id);
@@ -107,13 +116,14 @@ export default function IronEye() {
       };
       const [coachOutcome] = await Promise.allSettled([coachRequest()]);
 
-      if (motionOutcome.status === "rejected" && coachOutcome.status === "rejected") {
+      if (motionOutcome.status === "rejected" && (coachOutcome.status === "rejected" || !coachOn)) {
         throw motionOutcome.reason;
       }
       setCapture(captured);
       setMotion(motionOutcome.status === "fulfilled" ? motionOutcome.value : null);
       setMotionError(motionOutcome.status === "rejected" ? messageOf(motionOutcome.reason) : null);
       setCoach(coachOutcome.status === "fulfilled" ? coachOutcome.value : null);
+      setCoachSkipped(!coachOn);
       setCoachError(coachOutcome.status === "rejected" ? messageOf(coachOutcome.reason) : null);
       setStep("results");
     } catch (err) {
@@ -153,6 +163,7 @@ export default function IronEye() {
         motionError={motionError}
         coach={coach}
         coachError={coachError}
+        coachSkipped={coachSkipped}
         formatIssues={acceptedIssues}
         onAnalyseAnother={analyseAnother}
         onChangeLift={reset}
@@ -166,11 +177,13 @@ export default function IronEye() {
       video={video}
       trim={trim}
       heightCm={heightCm}
+      coachOn={coachOn}
       error={error}
       formatIssues={formatIssues}
       onFileChange={changeFile}
       onTrimChange={setTrim}
       onHeightChange={changeHeight}
+      onCoachChange={changeCoach}
       onError={setError}
       onAnalyse={() => analyse()}
       onAnalyseAnyway={() => analyse(true)}

@@ -24,6 +24,8 @@ interface ResultsScreenProps {
   motionError: string | null;
   coach: AnalysisResult | null;
   coachError: string | null;
+  /** Coach notes were switched off for this analysis. */
+  coachSkipped: boolean;
   /** Format problems the user chose to ignore; repeated here so the numbers are read with care. */
   formatIssues: FormatIssue[];
   onAnalyseAnother: () => void;
@@ -32,7 +34,7 @@ interface ResultsScreenProps {
 
 const divider = <div style={{ width: "100%", height: 1, background: "#161616", margin: "4px 0 22px" }} />;
 
-export default function ResultsScreen({ lift, capture, videoUrl, motion, motionError, coach, coachError, formatIssues, onAnalyseAnother, onChangeLift }: ResultsScreenProps) {
+export default function ResultsScreen({ lift, capture, videoUrl, motion, motionError, coach, coachError, coachSkipped, formatIssues, onAnalyseAnother, onChangeLift }: ResultsScreenProps) {
   const problemParts = new Set<BodyPart>(
     (coach?.corrections ?? []).flatMap((c) => c.bodyParts).filter((part) => BODY_PARTS.includes(part)),
   );
@@ -93,6 +95,13 @@ export default function ResultsScreen({ lift, capture, videoUrl, motion, motionE
         )}
 
         {divider}
+
+        {coachSkipped && (
+          <p style={{ fontSize: 12, color: "#666", lineHeight: 1.5, marginBottom: 22 }}>
+            <i className="ti ti-message-off" style={{ marginRight: 6 }} aria-hidden="true" />
+            Coach notes were off for this rep. Switch them on before analysing to get a summary, corrections and cues.
+          </p>
+        )}
 
         {coachError && (
           <div style={{ marginBottom: 22 }}>

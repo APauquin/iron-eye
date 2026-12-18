@@ -18,3 +18,22 @@ export function saveHeightCm(value: number | null): void {
     // Not critical: the user just re-enters it next time.
   }
 }
+
+const COACH_KEY = "iron-eye:coach-on";
+
+/** Whether coach notes are wanted. On unless the user switched them off on this device. */
+export function loadCoachOn(): boolean {
+  try {
+    return localStorage.getItem(COACH_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function saveCoachOn(on: boolean): void {
+  try {
+    localStorage.setItem(COACH_KEY, String(on));
+  } catch {
+    // Not critical: it goes back to on next time.
+  }
+}

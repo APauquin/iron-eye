@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { DragEvent } from "react";
 import GuidelineList from "../components/GuidelineList.tsx";
+import CoachToggle from "../components/CoachToggle.tsx";
 import HeightInput from "../components/HeightInput.tsx";
 import Modal from "../components/Modal.tsx";
 import Shell from "../components/Shell.tsx";
@@ -16,12 +17,14 @@ interface UploadScreenProps {
   video: VideoFile | null;
   trim: TrimWindow;
   heightCm: number | null;
+  coachOn: boolean;
   error: string | null;
   /** Problems found by the quick format check, shown before the full analysis runs. */
   formatIssues: FormatIssue[] | null;
   onFileChange: (file: File | null) => void;
   onTrimChange: (trim: TrimWindow) => void;
   onHeightChange: (value: number | null) => void;
+  onCoachChange: (on: boolean) => void;
   onError: (message: string | null) => void;
   onAnalyse: () => void;
   onAnalyseAnyway: () => void;
@@ -34,11 +37,13 @@ export default function UploadScreen({
   video,
   trim,
   heightCm,
+  coachOn,
   error,
   formatIssues,
   onFileChange,
   onTrimChange,
   onHeightChange,
+  onCoachChange,
   onError,
   onAnalyse,
   onAnalyseAnyway,
@@ -107,6 +112,7 @@ export default function UploadScreen({
               <VideoTrimmer src={video.url} colour={lift.colour} onChange={onTrimChange} />
               <InfoBox lift={lift} />
               <HeightInput value={heightCm} colour={lift.colour} onChange={onHeightChange} />
+              <CoachToggle on={coachOn} colour={lift.colour} onChange={onCoachChange} />
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", fontSize: 12, color: "#666" }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "65%" }}>
                   <i className="ti ti-file-check" style={{ marginRight: 6, color: lift.colour }} aria-hidden="true" />
