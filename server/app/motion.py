@@ -42,6 +42,7 @@ PHASE_BAND = 0.02  # fraction of the range treated as 'still resting'
 MIN_ANGLE_COVERAGE = 0.3  # a joint seen in fewer frames than this gets no angles
 CLEAR_BAND = 0.3  # top share of the bar's travel where the feet are out from behind the plates
 MAX_FOOT_SPREAD = 0.25  # ankle movement (share of torso length) above which the feet count as moved
+MIN_FOOT_DROP = 0.6  # feet are always at least this share of the torso length below the hips
 
 
 class MotionError(ValueError):
@@ -123,17 +124,21 @@ def _joint(
     return Track(x=smooth(fill_gaps(track.x), sigma), y=smooth(fill_gaps(track.y), sigma), valid=track.valid)
 
 
-def planted_ankle(ankle: Track, raw: Track, bar_y: FloatArray, torso_px: float) -> Track:
-    """Hold the ankle where it was seen with the bar high, since plates hide it lower down.
+def planted_ankle(ankle: Track, raw: Track, hip_y: FloatArray, bar_y: FloatArray, torso_px: float) -> Track | None:
+    """Hold the ankle where it was believably seen, since plates hide it and the model then guesses.
 
-    Feet don't move in a squat or deadlift. If they clearly did, the tracked ankle is kept.
+    A position only counts if it's well below the hip in that frame (a foot at knee height is a
+    tracking error). Frames with the bar high are preferred, then any believable frame. If the feet
+    clearly moved, the tracked ankle is kept. With no believable position at all, returns None.
     """
+    believable = raw.valid & (raw.y - hip_y >= MIN_FOOT_DROP * torso_px)
     top, bottom = float(bar_y.min()), float(bar_y.max())
-    clear = (bar_y <= top + (bottom - top) * CLEAR_BAND) & raw.valid
-    if clear.sum() < 3:
-        return ankle
-    x0, y0 = float(np.median(raw.x[clear])), float(np.median(raw.y[clear]))
-    spread = float(np.max(np.hypot(raw.x[clear] - x0, raw.y[clear] - y0)))
+    preferred = believable & (bar_y <= top + (bottom - top) * CLEAR_BAND)
+    chosen = preferred if preferred.sum() >= 3 else believable
+    if chosen.sum() < 3:
+        return None
+    x0, y0 = float(np.median(raw.x[chosen])), float(np.median(raw.y[chosen]))
+    spread = float(np.max(np.hypot(raw.x[chosen] - x0, raw.y[chosen] - y0)))
     if torso_px > 0 and spread > MAX_FOOT_SPREAD * torso_px:
         return ankle
     n = len(bar_y)
@@ -174,7 +179,7 @@ def body_angles(frames: list[PoseFrame], side: int, width: int, height: int, sig
     if ankle is not None and shoulder is not None and hip is not None:
         torso_px = float(np.median(np.hypot(shoulder.x - hip.x, shoulder.y - hip.y)))
         raw_ankle = _landmark_track(frames, ANKLE[side], width, height)
-        ankle = planted_ankle(ankle, raw_ankle, bar_y, torso_px)
+        ankle = planted_ankle(ankle, raw_ankle, hip.y, bar_y, torso_px)
     return Angles(
         torso=torso_lean(shoulder, hip) if shoulder is not None and hip is not None else None,
         hip=joint_angle(shoulder, hip, knee) if shoulder is not None and hip is not None and knee is not None else None,

@@ -119,7 +119,29 @@ describe("anchorFeet", () => {
 
   it("doesn't pin the feet when they actually moved", () => {
     const poses = deadlift(true);
-    expect(anchorFeet(poses, info, W, H)).toBe(poses);
+    expect(anchorFeet(poses, info, W, H)).toEqual(poses);
+  });
+
+  it("ignores frames that put the feet up by the knees, even when the bar is high", () => {
+    // Close, high camera: at lockout the plates sit low in the picture and the model puts the feet
+    // at knee height, just below the hips. In the setup frames the shoes are visible and placed right.
+    const poses: RawPose[] = Array.from({ length: 30 }, (_, i) => {
+      const lift = i / 29;
+      const lockout = lift > 0.6;
+      return sideOn([0.95, 0.4], {
+        [at(L.wrist, 0)]: [0.5, 0.8 - 0.3 * lift],
+        [ankle]: lockout ? [0.45, 0.6] : [0.52, 0.86],
+        [toe]: lockout ? [0.4, 0.6] : [0.47, 0.88],
+      });
+    });
+    const fixed = anchorFeet(poses, info, W, H);
+    expect(fixed[29]![ankle].slice(0, 2)).toEqual([0.52, 0.86]);
+    expect(fixed[29]![toe].slice(0, 2)).toEqual([0.47, 0.88]);
+  });
+
+  it("hides a foot it can't place anywhere believable instead of drawing it wrong", () => {
+    const poses: RawPose[] = Array.from({ length: 10 }, () => sideOn([0.95, 0.4], { [toe]: [0.4, 0.58] }));
+    expect(anchorFeet(poses, info, W, H)[5]![toe][2]).toBe(0);
   });
 
   it("keeps frames with nobody detected empty", () => {

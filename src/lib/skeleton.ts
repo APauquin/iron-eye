@@ -171,50 +171,81 @@ const MIN_CLEAR_FRAMES = 3;
 /** If an ankle wanders more than this share of the torso length across clear frames, the feet moved: leave them alone. */
 const MAX_FOOT_SPREAD = 0.25;
 
+/** In a squat or deadlift the feet are always well below the hips: at least this share of the torso length. */
+const MIN_FOOT_DROP_TORSO = 0.6;
+
 /**
- * Feet stay planted through a squat or deadlift, but plates often hide them, especially at the
- * bottom of a deadlift, and the pose model then guesses, usually landing on the plate.
- * So each foot joint is placed where it was seen in the frames with the bar highest (feet in
- * clear view) and held there for the whole clip. If the feet clearly moved, poses are returned unchanged.
+ * Feet stay planted through a squat or deadlift, but plates often hide them and the pose model
+ * then guesses, often confidently and wrongly (on the plate, or up at knee height).
+ *
+ * A foot position only counts if it's plausible: well below the hip in that same frame. Each foot
+ * joint is then held at the median of its plausible positions, preferring frames where the bar is
+ * high (usually the clearest view), and otherwise any plausible frame. If the feet clearly moved,
+ * they're left alone. A foot joint with no plausible position at all is hidden rather than drawn wrong.
  */
 export function anchorFeet(poses: RawPose[], info: ViewInfo, width: number, height: number): RawPose[] {
-  const bars = poses.map((pose) => barPoint(pose, info)?.[1] ?? null);
-  const known = bars.filter((y): y is number => y !== null);
-  if (known.length < MIN_CLEAR_FRAMES) return poses;
-  const top = Math.min(...known);
-  const bottom = Math.max(...known);
-  const cutoff = top + (bottom - top) * CLEAR_BAND;
-  const clear = poses.filter((pose, i): pose is number[][] => pose !== null && bars[i] !== null && bars[i] <= cutoff);
-  if (clear.length < MIN_CLEAR_FRAMES) return poses;
+  const present = poses.filter((p): p is number[][] => p !== null);
+  if (present.length < MIN_CLEAR_FRAMES) return poses;
 
   const torsoPx = median(
-    clear.map((pose) => {
+    present.map((pose) => {
       const [s, h] = [pose[at(L.shoulder, info.nearSide)], pose[at(L.hip, info.nearSide)]];
       return Math.hypot((s[0] - h[0]) * width, (s[1] - h[1]) * height);
     }),
   );
+  if (!(torsoPx > 0)) return poses;
+  const minDrop = MIN_FOOT_DROP_TORSO * torsoPx;
+  const plausible = (pose: number[][], joint: number, side: Side) =>
+    pose[joint][2] >= MIN_VISIBILITY && (pose[joint][1] - pose[at(L.hip, side)][1]) * height >= minDrop;
+
+  const bars = poses.map((pose) => barPoint(pose, info)?.[1] ?? null);
+  const known = bars.filter((y): y is number => y !== null);
+  const top = known.length ? Math.min(...known) : 0;
+  const cutoff = top + ((known.length ? Math.max(...known) : 0) - top) * CLEAR_BAND;
+  const barHigh = poses.map((_, i) => bars[i] !== null && bars[i] <= cutoff);
 
   const anchors = new Map<number, number[]>();
+  const hidden = new Set<number>();
   for (const side of [0, 1] as const) {
     for (const foot of FOOT_JOINTS) {
       const joint = at(foot, side);
-      const seen = clear.map((pose) => pose[joint]).filter((p) => p[2] >= MIN_VISIBILITY);
-      if (seen.length < MIN_CLEAR_FRAMES) continue;
+      const good = poses.flatMap((pose, i) => (pose && plausible(pose, joint, side) ? [{ p: pose[joint], high: barHigh[i] }] : []));
+      const preferred = good.filter((g) => g.high);
+      const seen = (preferred.length >= MIN_CLEAR_FRAMES ? preferred : good).map((g) => g.p);
+      if (seen.length < MIN_CLEAR_FRAMES) {
+        hidden.add(joint);
+        continue;
+      }
       const anchor = [median(seen.map((p) => p[0])), median(seen.map((p) => p[1])), median(seen.map((p) => p[2]))];
-      if (foot === L.ankle && torsoPx > 0) {
+      if (foot === L.ankle) {
         const spread = Math.max(...seen.map((p) => Math.hypot((p[0] - anchor[0]) * width, (p[1] - anchor[1]) * height)));
-        if (spread > MAX_FOOT_SPREAD * torsoPx) return poses;
+        if (spread > MAX_FOOT_SPREAD * torsoPx) return hideImplausibleFeet(poses, plausible);
       }
       anchors.set(joint, anchor);
     }
   }
-  if (anchors.size === 0) return poses;
 
   return poses.map((pose) => {
     if (!pose) return pose;
     const held = pose.map((p) => [...p]);
     for (const [joint, anchor] of anchors) held[joint] = [...anchor];
+    for (const joint of hidden) held[joint] = [held[joint][0], held[joint][1], 0];
     return held;
+  });
+}
+
+/** Feet that moved can't be held in one place; just stop drawing the positions that can't be right. */
+function hideImplausibleFeet(poses: RawPose[], plausible: (pose: number[][], joint: number, side: Side) => boolean): RawPose[] {
+  return poses.map((pose) => {
+    if (!pose) return pose;
+    const out = pose.map((p) => [...p]);
+    for (const side of [0, 1] as const) {
+      for (const foot of FOOT_JOINTS) {
+        const joint = at(foot, side);
+        if (!plausible(pose, joint, side)) out[joint] = [out[joint][0], out[joint][1], 0];
+      }
+    }
+    return out;
   });
 }
 

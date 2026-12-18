@@ -217,7 +217,9 @@ def test_ankle_held_where_seen_while_plates_hide_it():
     n = 20
     bar_y = np.array([900.0] * 10 + list(np.linspace(900, 500, 10)))
     raw = track([600.0] * 10 + [500.0] * 10, [780.0] * 10 + [850.0] * 10)
-    held = planted_ankle(raw, raw, bar_y, torso_px=300)
+    hip_y = np.full(n, 500.0)
+    held = planted_ankle(raw, raw, hip_y, bar_y, torso_px=300)
+    assert held is not None
     assert held.x == pytest.approx([500.0] * n)
     assert held.y == pytest.approx([850.0] * n)
 
@@ -225,7 +227,7 @@ def test_ankle_held_where_seen_while_plates_hide_it():
 def test_ankle_left_alone_when_the_feet_moved():
     bar_y = np.array(list(np.linspace(900, 500, 20)))
     raw = track([400.0] * 17 + [700.0] * 3, [850.0] * 20)  # the lifter steps forward near the top
-    assert planted_ankle(raw, raw, bar_y, torso_px=300) is raw
+    assert planted_ankle(raw, raw, np.full(20, 500.0), bar_y, torso_px=300) is raw
 
 
 def test_angles_reported_per_frame_and_none_when_joints_unseen():
@@ -253,3 +255,17 @@ def test_angles_follow_a_squat():
     assert result.series.knee[standing] > 170
     assert result.series.knee[bottom] < result.series.knee[standing] - 30
     assert result.series.torso[bottom] > result.series.torso[standing] + 15
+
+
+def test_ankle_ignores_frames_that_put_it_at_knee_height():
+    # Lockout frames (bar high) have the ankle just below the hip: a tracking error. Setup frames are right.
+    bar_y = np.array(list(np.linspace(900, 500, 20)))
+    raw = track([520.0] * 12 + [450.0] * 8, [860.0] * 12 + [560.0] * 8)
+    held = planted_ankle(raw, raw, np.full(20, 500.0), bar_y, torso_px=300)
+    assert held is not None
+    assert held.y == pytest.approx([860.0] * 20)
+
+
+def test_no_believable_ankle_gives_no_knee_angle():
+    raw = track([450.0] * 20, [560.0] * 20)  # always up by the knees
+    assert planted_ankle(raw, raw, np.full(20, 500.0), np.linspace(900, 500, 20), torso_px=300) is None
