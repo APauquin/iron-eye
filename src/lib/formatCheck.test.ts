@@ -29,23 +29,9 @@ describe("checkFormat", () => {
     expect(ids(samples)).toEqual(["no-person"]);
   });
 
-  it("notices feet out of frame", () => {
-    const cropped = () =>
-      sideOn(undefined, {
-        [at(L.ankle, 0)]: [0.5, 0.995, 0.3],
-        [at(L.heel, 0)]: [0.5, 1.02, 0.2],
-      });
-    expect(ids(times(8, cropped))).toContain("feet-cut-off");
-  });
-
   it("notices the head out of frame", () => {
     const cropped = () => sideOn(undefined, { 0: [0.53, -0.02, 0.2], [at(L.ear, 0)]: [0.5, 0.01, 0.3] });
     expect(ids(times(8, cropped))).toContain("head-cut-off");
-  });
-
-  it("notices hidden hands", () => {
-    const hidden = () => sideOn(undefined, { [at(L.wrist, 0)]: [0.5, 0.3, 0.1] });
-    expect(ids(times(8, hidden))).toContain("hands-hidden");
   });
 
   it("notices a lifter who is too small in the frame", () => {

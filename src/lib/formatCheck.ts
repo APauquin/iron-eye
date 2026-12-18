@@ -4,11 +4,11 @@ import type { Lift, RawPose } from "../types.ts";
 
 /**
  * A quick look at a few frames before the full analysis, to catch videos that
- * would give poor results: wrong camera angle, lifter cut off, too far away,
- * hands hidden. Pure functions, so they're easy to test.
+ * would give poor results: wrong camera angle, head cut off, too far away.
+ * Pure functions, so they're easy to test.
  */
 
-export type IssueId = "no-person" | "front-view" | "angled-view" | "feet-cut-off" | "head-cut-off" | "too-far" | "hands-hidden";
+export type IssueId = "no-person" | "front-view" | "angled-view" | "head-cut-off" | "too-far";
 
 export interface FormatIssue {
   id: IssueId;
@@ -27,7 +27,7 @@ export interface FormatReport {
 const SEEN = 0.5; // visibility at which a joint counts as clearly seen
 const EDGE = 0.02; // joints closer than this to the frame edge count as cut off
 const MIN_DETECTION = 0.6; // share of sampled frames that must contain a person
-const MIN_SHARE = 0.7; // share of frames in which feet / head / hands must be visible
+const MIN_SHARE = 0.7; // share of frames in which the head must be visible
 const MIN_BODY_FRACTION = 0.35; // standing eye-to-heel height as a share of the frame height
 
 const share = (poses: number[][][], test: (pose: number[][]) => boolean) => poses.filter(test).length / poses.length;
@@ -69,17 +69,6 @@ export function checkFormat(samples: RawPose[], width: number, height: number, l
   }
 
   const near = view.view === "front" ? null : view.nearSide;
-  const sidesToCheck = near === null ? ([0, 1] as const) : ([near] as const);
-
-  const feetSeen = share(poses, (p) => sidesToCheck.every((side) => inFrame(p[at(L.ankle, side)]) || inFrame(p[at(L.heel, side)])));
-  if (feetSeen < MIN_SHARE) {
-    issues.push({
-      id: "feet-cut-off",
-      title: "Feet out of frame",
-      impact: "Without your feet, depth, knee position and the height-based speed measurement are unreliable.",
-      fix: "Tilt or move the camera back so your feet are in shot for the whole rep.",
-    });
-  }
 
   const headJoint = near === null ? NOSE : at(L.ear, near);
   const headSeen = share(poses, (p) => inFrame(p[headJoint]) || inFrame(p[NOSE]));
@@ -89,16 +78,6 @@ export function checkFormat(samples: RawPose[], width: number, height: number, l
       title: "Head out of frame",
       impact: "Speed in m/s is calibrated from your height, which needs your head in shot.",
       fix: "Leave some space above your head, even at the top of the lift.",
-    });
-  }
-
-  const handsSeen = share(poses, (p) => sidesToCheck.every((side) => p[at(L.wrist, side)][2] >= SEEN));
-  if (handsSeen < MIN_SHARE) {
-    issues.push({
-      id: "hands-hidden",
-      title: "Hands hidden",
-      impact: "Your hands are used to track the bar, so bar speed and path will have gaps.",
-      fix: "Film from the side your hands face, with nothing blocking them (plates, racks, people).",
     });
   }
 
