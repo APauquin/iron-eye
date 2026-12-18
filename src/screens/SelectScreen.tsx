@@ -21,7 +21,7 @@ export default function SelectScreen({ onSelect }: { onSelect: (lift: Lift) => v
             <br />
             YOUR LIFT
           </h1>
-          <p style={{ color: COLOURS.muted, fontSize: 13, marginTop: 8 }}>Upload a video — AI reviews your form in seconds</p>
+          <p style={{ color: COLOURS.muted, fontSize: 13, marginTop: 8 }}>Upload a video — get bar speed, bar path and form notes in seconds</p>
         </div>
 
         <div style={{ padding: "0 18px", display: "flex", flexDirection: "column", gap: 11, flex: 1 }}>
@@ -29,10 +29,6 @@ export default function SelectScreen({ onSelect }: { onSelect: (lift: Lift) => v
             <LiftCard key={lift.id} lift={lift} onClick={() => setPreviewing(lift)} />
           ))}
         </div>
-
-        <p style={{ textAlign: "center", fontSize: 11, color: "#2a2a2a", letterSpacing: "0.1em", textTransform: "uppercase", padding: "24px 0 12px" }}>
-          Powered by Claude Vision
-        </p>
       </Shell>
 
       {previewing && (

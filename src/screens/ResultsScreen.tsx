@@ -79,7 +79,7 @@ export default function ResultsScreen({ lift, capture, motion, motionError, coac
             <SectionLabel colour="#888" icon="ti-message-off">
               Coach notes unavailable
             </SectionLabel>
-            <p style={{ fontSize: 13, color: "#777", lineHeight: 1.5 }}>{coachError} The measurements above don't depend on the AI.</p>
+            <p style={{ fontSize: 13, color: "#777", lineHeight: 1.5 }}>{coachError} The measurements above are still complete.</p>
           </div>
         )}
 

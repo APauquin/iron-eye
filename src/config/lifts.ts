@@ -10,23 +10,6 @@ export const BODY_PARTS: BodyPart[] = ["head", "torso", "arms", "femur", "shin",
 
 export const LIFTS: Lift[] = [
   {
-    id: "deadlift",
-    name: "Deadlift",
-    icon: "ti-barbell",
-    desc: "Bar from floor to lockout",
-    tip: "Film from the side — full body in frame",
-    colour: "#E05C1A",
-    available: true,
-    idealView: "side",
-    guidelines: [
-      "Camera: side-on view, around hip height.",
-      "Frame: full body visible from feet to head, including the bar for the whole rep.",
-      "Rep: show setup, bar leaving the floor, full lockout, and controlled return.",
-      "Avoid: cropped feet, moving camera, dark lighting, or filming from the front.",
-    ],
-    trimHint: "Trim from the moment the bar leaves the floor to full lockout — exclude setup and bar return.",
-  },
-  {
     id: "squat",
     name: "Squat",
     icon: "ti-arrow-down",
@@ -42,6 +25,23 @@ export const LIFTS: Lift[] = [
       "Avoid: cropped feet, plates blocking knees, shaky camera, or very low light.",
     ],
     trimHint: "Trim from the start of your descent to standing lockout — exclude walkout.",
+  },
+  {
+    id: "deadlift",
+    name: "Deadlift",
+    icon: "ti-barbell",
+    desc: "Bar from floor to lockout",
+    tip: "Film from the side — full body in frame",
+    colour: "#E05C1A",
+    available: false,
+    idealView: "side",
+    guidelines: [
+      "Camera: side-on view, around hip height.",
+      "Frame: full body visible from feet to head, including the bar for the whole rep.",
+      "Rep: show setup, bar leaving the floor, full lockout, and controlled return.",
+      "Avoid: cropped feet, moving camera, dark lighting, or filming from the front.",
+    ],
+    trimHint: "Trim from the moment the bar leaves the floor to full lockout — exclude setup and bar return.",
   },
   {
     id: "bench",

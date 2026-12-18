@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/APauquin/iron-eye/actions/workflows/ci.yml/badge.svg)](https://github.com/APauquin/iron-eye/actions/workflows/ci.yml)
 
-AI form coach for barbell lifts. Film a squat or deadlift, trim it to one rep, and Iron Eye tracks every frame to measure **bar speed, bar path and lift phases** locally, at no AI cost. An AI coach then adds a summary, prioritized corrections and cues, with a pose skeleton drawn over key frames.
+Barbell form analysis from a single video. Film a squat, trim it to one rep, and Iron Eye tracks every frame to measure **bar speed, bar path and lift phases**. It checks the camera angle first and warns you when the view isn't ideal, then adds a summary, prioritized corrections and cues, with a pose skeleton drawn over key frames.
+
+v1 covers the squat. Deadlift support is built but switched off until it's tested further.
 
 ## How it works
 
@@ -103,7 +105,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 | Lift | Status |
 | --- | --- |
 | Squat | Working |
-| Deadlift | Working |
+| Deadlift | Built, disabled in v1 |
 | Bench press | Planned |
 | Overhead press | Planned |
 
