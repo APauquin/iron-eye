@@ -81,6 +81,8 @@ Open http://localhost:5173. Vite forwards `/api` to the backend.
 
 ## Usage and cost tracking
 
+To test without spending tokens, set `COACH_ENABLED=false` in `server/.env` and restart the backend. The app then skips the coach entirely; tracking, bar speed, bar path and the player all still work.
+
 Every analysis is appended to `server/usage.jsonl` with its token counts and estimated cost, and logged in the server terminal. Running totals:
 
 ```bash

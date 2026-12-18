@@ -32,8 +32,21 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def coach_enabled() -> bool:
+    """COACH_ENABLED=false in server/.env turns the AI coach off, e.g. while testing locally. On by default."""
+    return os.getenv("COACH_ENABLED", "true").strip().lower() not in {"false", "0", "no", "off"}
+
+
+@app.get("/api/config")
+async def config() -> dict[str, bool]:
+    """What the app should offer. Lets it skip the coach call entirely when the coach is off."""
+    return {"coachEnabled": coach_enabled()}
+
+
 @app.post("/api/analyze", response_model=AnalysisResult)
 async def analyze(request: AnalyzeRequest) -> AnalysisResult:
+    if not coach_enabled():
+        raise HTTPException(status_code=503, detail="Coach notes are switched off.")
     try:
         return await analyze_frames(request)
     except ConfigError as exc:

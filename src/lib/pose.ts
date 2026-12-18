@@ -3,10 +3,13 @@ import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
 // Must match the installed @mediapipe/tasks-vision version in package.json.
 const MEDIAPIPE_VERSION = "0.10.35";
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
-// "full" is the middle of MediaPipe's three pose models: clearly more accurate than "lite"
-// with plates and the bar in the way, at roughly twice the processing time.
-const MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+// MediaPipe has three pose models: lite, full and heavy. Heavy copes best with limbs hidden
+// behind plates, at roughly twice the processing time of full, so computers get heavy and
+// phones (slower, and battery-powered) get full. If heavy can't load, full is used instead.
+const modelUrl = (variant: "full" | "heavy") =>
+  `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${variant}/float16/1/pose_landmarker_${variant}.task`;
+
+const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
 let landmarkerPromise: Promise<PoseLandmarker> | null = null;
 
@@ -16,17 +19,26 @@ let timelineEndMs = 0;
 
 async function createLandmarker(): Promise<PoseLandmarker> {
   const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-  const options = (delegate: "GPU" | "CPU") => ({
-    baseOptions: { modelAssetPath: MODEL_URL, delegate },
-    runningMode: "VIDEO" as const,
-    numPoses: 1,
-  });
+  const load = async (variant: "full" | "heavy") => {
+    const options = (delegate: "GPU" | "CPU") => ({
+      baseOptions: { modelAssetPath: modelUrl(variant), delegate },
+      runningMode: "VIDEO" as const,
+      numPoses: 1,
+    });
+    try {
+      return await PoseLandmarker.createFromOptions(vision, options("GPU"));
+    } catch (err) {
+      // GPU acceleration often isn't available in Linux browsers; the CPU is slower but reliable.
+      console.warn(`Pose model (${variant}): GPU unavailable, using CPU.`, err);
+      return PoseLandmarker.createFromOptions(vision, options("CPU"));
+    }
+  };
+  if (isPhone()) return load("full");
   try {
-    return await PoseLandmarker.createFromOptions(vision, options("GPU"));
+    return await load("heavy");
   } catch (err) {
-    // GPU acceleration often isn't available in Linux browsers; the CPU is slower but reliable.
-    console.warn("Pose model: GPU unavailable, using CPU.", err);
-    return PoseLandmarker.createFromOptions(vision, options("CPU"));
+    console.warn("Pose model: heavy model unavailable, using full.", err);
+    return load("full");
   }
 }
 

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { CHECK_FRAMES, FRAME_COUNT, MAX_CLIP_SECONDS, MIN_CLIP_SECONDS } from "./config/lifts.ts";
-import { analyseFrames, analyseMotion } from "./lib/api.ts";
+import { analyseFrames, analyseMotion, coachEnabled } from "./lib/api.ts";
 import { checkFormat } from "./lib/formatCheck.ts";
 import type { FormatIssue } from "./lib/formatCheck.ts";
 import { coachContext, lifterBox, pickCoachMoments } from "./lib/coach.ts";
 import { captureClip, grabFrames, sampleClip } from "./lib/frames.ts";
 import { getPoseLandmarker } from "./lib/pose.ts";
+import { cleanPoses } from "./lib/skeleton.ts";
 import { loadHeightCm, saveHeightCm } from "./lib/storage.ts";
 import AnalysingScreen from "./screens/AnalysingScreen.tsx";
 import ResultsScreen from "./screens/ResultsScreen.tsx";
@@ -77,9 +78,11 @@ export default function IronEye() {
       }
       setAcceptedIssues(accepted);
       setStatus("Loading the pose model…");
-      const captured = await captureClip(video.file, trim.start, trim.end, FRAME_COUNT, (done, total) =>
+      const tracked = await captureClip(video.file, trim.start, trim.end, FRAME_COUNT, (done, total) =>
         setStatus(`Tracking your lift · frame ${done} of ${total}`),
       );
+      // Fix tracking glitches and joints hidden by the plates before anything measures them.
+      const captured = { ...tracked, poses: cleanPoses(tracked.poses, tracked.width, tracked.height) };
 
       setStatus("Measuring bar speed & bar path…");
       const [motionOutcome] = await Promise.allSettled([analyseMotion(captured, lift.id, heightCm)]);
@@ -88,6 +91,7 @@ export default function IronEye() {
       // If the rep couldn't be measured, it falls back to the evenly spaced key frames.
       setStatus("Getting coach notes…");
       const coachRequest = async () => {
+        if (!(await coachEnabled())) throw new Error("Coach notes are switched off.");
         if (motionOutcome.status === "fulfilled") {
           const moments = pickCoachMoments(motionOutcome.value, lift.id);
           if (moments.length > 0) {

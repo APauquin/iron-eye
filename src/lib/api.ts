@@ -41,3 +41,15 @@ export function analyseMotion(capture: ClipCapture, lift: LiftId, heightCm: numb
     poses: capture.poses,
   });
 }
+
+/** Whether the server's AI coach is switched on (COACH_ENABLED in server/.env). Assumes on if the server can't say. */
+export async function coachEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/api/config`);
+    if (!res.ok) return true;
+    const data: { coachEnabled?: unknown } = await res.json();
+    return data.coachEnabled !== false;
+  } catch {
+    return true;
+  }
+}

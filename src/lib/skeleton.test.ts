@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RawPose } from "../types.ts";
-import { anchorFeet, at, barPoint, detectView, L, segmentsFor, smoothPoses } from "./skeleton.ts";
+import { anchorFeet, at, barPoint, cleanPoses, constrainBones, detectView, L, rejectJumps, segmentsFor, smoothPoses } from "./skeleton.ts";
 import { facing, pose, sideOn } from "./testPoses.ts";
 
 const W = 720;
@@ -126,5 +126,67 @@ describe("anchorFeet", () => {
     const poses = deadlift();
     poses[3] = null;
     expect(anchorFeet(poses, info, W, H)[3]).toBeNull();
+  });
+});
+
+describe("rejectJumps", () => {
+  const knee = at(L.knee, 0);
+  const clip = () => Array.from({ length: 15 }, (_, i) => sideOn([0.95, 0.4], { [knee]: [0.55 + i * 0.002, 0.7] }));
+
+  it("puts a joint that teleports for one frame back with its neighbours, marked unsure", () => {
+    const poses = clip();
+    poses[7]![knee] = [0.9, 0.95, 0.9]; // the model grabbed the plate
+    const fixed = rejectJumps(poses, W, H)[7]![knee];
+    expect(fixed[0]).toBeCloseTo(0.564, 2);
+    expect(fixed[1]).toBeCloseTo(0.7, 3);
+    expect(fixed[2]).toBeLessThan(0.6);
+  });
+
+  it("leaves real movement alone", () => {
+    const poses = clip();
+    expect(rejectJumps(poses, W, H)).toEqual(poses);
+  });
+});
+
+describe("constrainBones", () => {
+  const [hip, knee, ankle, heel, toe] = [at(L.hip, 0), at(L.knee, 0), at(L.ankle, 0), at(L.heel, 0), at(L.toe, 0)];
+  const side = { view: "side" as const, nearSide: 0 as const, ratio: 0 };
+  // Side-on, facing right (toes to the right of the heel); the knee bends forward over the toes.
+  const leg = (kneeAt: [number, number, number?]) =>
+    sideOn([0.95, 0.4], { [hip]: [0.45, 0.55], [knee]: kneeAt, [ankle]: [0.5, 0.85], [heel]: [0.48, 0.87], [toe]: [0.58, 0.88] });
+  const lengthsPx = (pose: number[][]) => [
+    Math.hypot((pose[hip][0] - pose[knee][0]) * W, (pose[hip][1] - pose[knee][1]) * H),
+    Math.hypot((pose[knee][0] - pose[ankle][0]) * W, (pose[knee][1] - pose[ankle][1]) * H),
+  ];
+
+  it("rebuilds a knee hidden behind the plate so thigh and shin keep their length, bent towards the toes", () => {
+    const poses = [...Array.from({ length: 8 }, () => leg([0.56, 0.7])), leg([0.62, 0.84, 0.9])]; // last: knee slid onto the plate
+    const reference = lengthsPx(poses[0]!);
+    const fixed = constrainBones(poses, side, W, H)[8]!;
+    const [thigh, shin] = lengthsPx(fixed);
+    expect(thigh).toBeCloseTo(reference[0], 0);
+    expect(shin).toBeCloseTo(reference[1], 0);
+    expect(fixed[knee][0]).toBeGreaterThan(0.5); // in front of the hip-ankle line, over the toes
+    expect(fixed[knee][2]).toBeLessThan(0.6); // drawn as unsure
+  });
+
+  it("doesn't touch a knee that already fits", () => {
+    const poses = Array.from({ length: 8 }, () => leg([0.56, 0.7]));
+    expect(constrainBones(poses, side, W, H)[3]![knee]).toEqual(poses[3]![knee]);
+  });
+
+  it("leaves front views alone, where a thigh pointing at the camera really does look short", () => {
+    const poses = [...Array.from({ length: 8 }, () => leg([0.56, 0.7])), leg([0.62, 0.84])];
+    expect(constrainBones(poses, { ...side, view: "front" }, W, H)).toBe(poses);
+  });
+});
+
+describe("cleanPoses", () => {
+  it("keeps frames with nobody detected empty and the clip length unchanged", () => {
+    const poses: RawPose[] = Array.from({ length: 12 }, () => sideOn());
+    poses[4] = null;
+    const cleaned = cleanPoses(poses, W, H);
+    expect(cleaned).toHaveLength(12);
+    expect(cleaned[4]).toBeNull();
   });
 });

@@ -154,3 +154,27 @@ def test_frame_notes_accepted_but_optional():
     result = parse_result(json.dumps({**json.loads(GOOD_REPLY), "frameNotes": ["neutral back"]}))
     assert result.frame_notes == ["neutral back"]
     assert parse_result(GOOD_REPLY).frame_notes == []
+
+
+def test_coach_switch(monkeypatch):
+    called = False
+
+    async def fake_analyze(request):
+        nonlocal called
+        called = True
+        return parse_result(GOOD_REPLY)
+
+    monkeypatch.setattr(main, "analyze_frames", fake_analyze)
+    monkeypatch.setenv("COACH_ENABLED", "false")
+    assert client.get("/api/config").json() == {"coachEnabled": False}
+    res = client.post("/api/analyze", json={"lift": "squat", "frames": [FRAME] * 3})
+    assert res.status_code == 503 and not called
+
+    monkeypatch.setenv("COACH_ENABLED", "true")
+    assert client.get("/api/config").json() == {"coachEnabled": True}
+    assert client.post("/api/analyze", json={"lift": "squat", "frames": [FRAME] * 3}).status_code == 200
+
+
+def test_coach_on_by_default(monkeypatch):
+    monkeypatch.delenv("COACH_ENABLED", raising=False)
+    assert client.get("/api/config").json() == {"coachEnabled": True}
