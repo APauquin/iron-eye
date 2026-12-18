@@ -33,7 +33,7 @@ export const LIFTS: Lift[] = [
     desc: "Bar from floor to lockout",
     tip: "Film from the side — full body in frame",
     colour: "#E05C1A",
-    available: false,
+    available: true,
     idealView: "side",
     guidelines: [
       "Camera: side-on view, around hip height.",
