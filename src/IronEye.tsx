@@ -127,6 +127,7 @@ export default function IronEye() {
       <ResultsScreen
         lift={lift}
         capture={capture}
+        videoUrl={video?.url ?? null}
         motion={motion}
         motionError={motionError}
         coach={coach}

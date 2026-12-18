@@ -12,10 +12,12 @@ const AXIS_TEXT = "#6a6a6a";
 interface VelocityChartProps {
   motion: MotionResult;
   colour: string;
+  /** The frame showing in the player, marked on the chart. */
+  cursorIndex?: number | null;
 }
 
 /** Vertical bar speed over the clip, with the "up" phase shaded and key moments marked. */
-export default function VelocityChart({ motion, colour }: VelocityChartProps) {
+export default function VelocityChart({ motion, colour, cursorIndex = null }: VelocityChartProps) {
   const [hover, setHover] = useState<number | null>(null);
   const { t, v } = motion.series;
   const { phases, metrics, calibrated } = motion;
@@ -97,6 +99,13 @@ export default function VelocityChart({ motion, colour }: VelocityChartProps) {
             <text x={sx(times[stickIndex])} y={sy(v[stickIndex]) + 16} fill="#B8B8B8" fontSize={10} textAnchor="middle">
               sticking point
             </text>
+          </g>
+        )}
+
+        {cursorIndex !== null && hover === null && cursorIndex < times.length && (
+          <g pointerEvents="none">
+            <line x1={sx(times[cursorIndex])} x2={sx(times[cursorIndex])} y1={PAD.top} y2={H - PAD.bottom} stroke="#F0F0F0" strokeOpacity={0.5} strokeWidth={1} />
+            <circle cx={sx(times[cursorIndex])} cy={sy(v[cursorIndex])} r={4} fill="#F0F0F0" stroke="#080808" strokeWidth={2} />
           </g>
         )}
 

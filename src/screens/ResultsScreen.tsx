@@ -1,4 +1,5 @@
 import BarPathChart from "../components/BarPathChart.tsx";
+import FramePlayer from "../components/FramePlayer.tsx";
 import MotionMetrics from "../components/MotionMetrics.tsx";
 import SectionLabel from "../components/SectionLabel.tsx";
 import Shell from "../components/Shell.tsx";
@@ -8,15 +9,17 @@ import VelocityChart from "../components/VelocityChart.tsx";
 import { BODY_PARTS, PRIORITY_STYLES } from "../config/lifts.ts";
 import { COLOURS, FONT_DISPLAY } from "../theme.ts";
 import type { ReactNode } from "react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { barPoint, detectView, segmentsFor, smoothPoses } from "../lib/skeleton.ts";
 import type { FormatIssue } from "../lib/formatCheck.ts";
-import type { ViewInfo } from "../lib/skeleton.ts";
+import type { Segment, ViewInfo } from "../lib/skeleton.ts";
 import type { AnalysisResult, BodyPart, ClipCapture, Correction, Lift, MotionResult } from "../types.ts";
 
 interface ResultsScreenProps {
   lift: Lift;
   capture: ClipCapture;
+  /** The uploaded video, played back frame by frame with the overlay. */
+  videoUrl: string | null;
   motion: MotionResult | null;
   motionError: string | null;
   coach: AnalysisResult | null;
@@ -29,11 +32,19 @@ interface ResultsScreenProps {
 
 const divider = <div style={{ width: "100%", height: 1, background: "#161616", margin: "4px 0 22px" }} />;
 
-export default function ResultsScreen({ lift, capture, motion, motionError, coach, coachError, formatIssues, onAnalyseAnother, onChangeLift }: ResultsScreenProps) {
+export default function ResultsScreen({ lift, capture, videoUrl, motion, motionError, coach, coachError, formatIssues, onAnalyseAnother, onChangeLift }: ResultsScreenProps) {
   const problemParts = new Set<BodyPart>(
     (coach?.corrections ?? []).flatMap((c) => c.bodyParts).filter((part) => BODY_PARTS.includes(part)),
   );
   const corrections = [...(coach?.corrections ?? [])].sort((a, b) => PRIORITY_STYLES[a.priority].order - PRIORITY_STYLES[b.priority].order);
+  // Smoothed over neighbouring frames, so a single bad detection doesn't distort the figure.
+  const poses = useMemo(() => smoothPoses(capture.poses), [capture.poses]);
+  const info = useMemo(() => detectView(poses, capture.width, capture.height), [poses, capture.width, capture.height]);
+  const segments = useMemo(() => segmentsFor(info), [info]);
+  const barTrack = useMemo(() => poses.map((pose) => barPoint(pose, info)), [poses, info]);
+  const [frameIndex, setFrameIndex] = useState(0);
+  const overlay = { poses, info, segments, barTrack, problemParts, colour: lift.colour };
+
   const notices = [
     ...formatIssues.map((issue) => `${issue.title}: ${issue.impact}`),
     ...(motion?.warnings ?? []),
@@ -47,16 +58,23 @@ export default function ResultsScreen({ lift, capture, motion, motionError, coac
       <div className="scroll" style={{ flex: 1, padding: "20px 18px 40px" }}>
         {notices.length > 0 && <Notices messages={notices} />}
 
+        {videoUrl && (
+          <Section colour={lift.colour} icon="ti-movie" title="Frame by frame">
+            <Legend colour={lift.colour} view={info.view} />
+            <FramePlayer videoUrl={videoUrl} capture={capture} motion={motion} {...overlay} index={frameIndex} onIndexChange={setFrameIndex} />
+          </Section>
+        )}
+
         {motion && (
           <>
             <Section colour={lift.colour} icon="ti-gauge" title="Bar speed">
               <MotionMetrics motion={motion} isSquat={lift.id === "squat"} />
             </Section>
             <Section colour={lift.colour} icon="ti-chart-line" title="Speed over time">
-              <VelocityChart motion={motion} colour={lift.colour} />
+              <VelocityChart motion={motion} colour={lift.colour} cursorIndex={videoUrl ? frameIndex : null} />
             </Section>
             <Section colour={lift.colour} icon="ti-route" title="Bar path">
-              <BarPathChart motion={motion} colour={lift.colour} />
+              <BarPathChart motion={motion} colour={lift.colour} cursorIndex={videoUrl ? frameIndex : null} />
             </Section>
             <p style={{ fontSize: 11, color: "#555", lineHeight: 1.5, marginBottom: 22 }}>
               Measured locally from {motion.series.t.length} frames, tracking your {motion.side} hand as the bar. Most accurate when filmed from the
@@ -68,7 +86,7 @@ export default function ResultsScreen({ lift, capture, motion, motionError, coac
 
         {capture.keyFrames.length > 0 && (
           <Section colour={lift.colour} icon="ti-camera" title="Key frames">
-            <FrameStrip capture={capture} problemParts={problemParts} colour={lift.colour} />
+            <FrameStrip capture={capture} {...overlay} showLegend={!videoUrl} />
           </Section>
         )}
 
@@ -207,24 +225,24 @@ function Legend({ colour, view }: { colour: string; view: ViewInfo["view"] }) {
 
 interface FrameStripProps {
   capture: ClipCapture;
+  poses: ClipCapture["poses"];
+  info: ViewInfo;
+  segments: Segment[];
+  barTrack: ([number, number] | null)[];
   problemParts: Set<BodyPart>;
   colour: string;
+  showLegend: boolean;
 }
 
-function FrameStrip({ capture, problemParts, colour }: FrameStripProps) {
+function FrameStrip({ capture, poses, info, segments, barTrack, problemParts, colour, showLegend }: FrameStripProps) {
   const { keyFrames, keyIndices, width, height } = capture;
-  // Smoothed over neighbouring frames, so a single bad detection doesn't distort the figure.
-  const poses = useMemo(() => smoothPoses(capture.poses), [capture.poses]);
-  const info = useMemo(() => detectView(poses, width, height), [poses, width, height]);
-  const segments = useMemo(() => segmentsFor(info), [info]);
-  const barTrack = useMemo(() => poses.map((pose) => barPoint(pose, info)), [poses, info]);
 
   const total = String(keyFrames.length).padStart(2, "0");
   // Show each frame at its real shape so the skeleton overlay lines up with the body.
   const cardWidth = height >= width ? 200 : 300;
   return (
     <>
-      <Legend colour={colour} view={info.view} />
+      {showLegend && <Legend colour={colour} view={info.view} />}
       <div
         className="frame-strip"
         style={{ display: "flex", gap: 10, overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -18px", padding: "0 18px", scrollbarWidth: "none" }}

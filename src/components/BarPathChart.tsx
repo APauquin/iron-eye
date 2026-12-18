@@ -9,13 +9,15 @@ const MIN_HALF_WIDTH_CM = 12; // keep small drifts from being blown up out of pr
 interface BarPathChartProps {
   motion: MotionResult;
   colour: string;
+  /** The frame showing in the player, marked on the path. */
+  cursorIndex?: number | null;
 }
 
 /**
  * The bar's path from the side, drawn to true scale (1 cm across = 1 cm up).
  * The way up is coloured by speed: faint = slow, solid = fast.
  */
-export default function BarPathChart({ motion, colour }: BarPathChartProps) {
+export default function BarPathChart({ motion, colour, cursorIndex = null }: BarPathChartProps) {
   const { series, phases, metrics, calibrated } = motion;
   const factor = 100; // metres → cm (or body heights → % when uncalibrated)
   const xs = series.x.map((value) => value * factor);
@@ -95,6 +97,9 @@ export default function BarPathChart({ motion, colour }: BarPathChartProps) {
               sticking point
             </text>
           </g>
+        )}
+        {cursorIndex !== null && cursorIndex < xs.length && (
+          <circle cx={sx(xs[cursorIndex])} cy={sy(ys[cursorIndex])} r={5} fill="#F0F0F0" stroke="#080808" strokeWidth={2} />
         )}
       </svg>
       <figcaption style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontSize: 11, color: "#666", marginTop: 6 }}>

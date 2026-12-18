@@ -17,7 +17,8 @@ POST /api/motion { poses, height }  ───────▶  numpy: bar path, s
                                               sticking point, drift  (no AI)
 POST /api/analyze { 6 key frames }  ───────▶  Claude vision coach notes,
                                               usage + cost logged
-render metrics, charts, coach notes ◀───────  JSON results
+frame-by-frame player, metrics,     ◀───────  JSON results
+charts, coach notes
 ```
 
 **Measuring without AI.** The pose model finds 33 body landmarks per frame in the browser. The server
@@ -113,7 +114,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 
 - [x] Bar speed, bar path and lift phases from every frame, computed locally
 - [x] Smoothed, view-aware skeleton overlay with bar trail (MediaPipe full model)
-- [ ] Frame-by-frame player with the skeleton and bar path drawn over the video
+- [x] Frame-by-frame player with the skeleton and bar path drawn over the video
 - [x] Quick format check before analysis: camera angle, lifter cut off, too far away, hands hidden
 - [ ] Joint angles (hip, knee, back) at each phase
 - [ ] Send the measurements to the AI coach (and fewer, smaller frames)
