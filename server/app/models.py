@@ -23,9 +23,47 @@ class CamelModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
+class FrameMeasurements(CamelModel):
+    """What was measured at the moment one coach frame was taken."""
+
+    torso_deg: float | None = None  # lean from vertical
+    hip_deg: float | None = None
+    knee_deg: float | None = None
+    bar_height_cm: float | None = None  # above the bar's lowest point
+    bar_speed: float | None = None  # m/s, up is positive
+
+
+class CoachContext(CamelModel):
+    """Measurements from the motion analysis, so the coach doesn't have to guess them from pictures."""
+
+    calibrated: bool = False
+    rom_cm: float | None = None
+    concentric_s: float | None = None
+    mean_velocity: float | None = None
+    peak_velocity: float | None = None
+    sticking_point_height_cm: float | None = None
+    max_drift_cm: float | None = None
+    descent_s: float | None = None
+    frames: list[FrameMeasurements] = Field(default_factory=list, max_length=8)
+
+
+FrameLabel = Annotated[str, Field(max_length=80)]
+
+
 class AnalyzeRequest(CamelModel):
     lift: Lift
     frames: list[Base64Frame] = Field(min_length=2, max_length=8)
+    # Optional: what moment of the rep each frame shows, and what was measured.
+    frame_labels: list[FrameLabel] | None = None
+    context: CoachContext | None = None
+
+    @model_validator(mode="after")
+    def check_lengths(self) -> "AnalyzeRequest":
+        if self.frame_labels is not None and len(self.frame_labels) != len(self.frames):
+            raise ValueError("frameLabels must have one label per frame")
+        if self.context is not None and self.context.frames and len(self.context.frames) != len(self.frames):
+            raise ValueError("context.frames must have one entry per frame")
+        return self
 
 
 class Correction(CamelModel):
@@ -36,6 +74,8 @@ class Correction(CamelModel):
 
 
 class AnalysisResult(CamelModel):
+    # The coach describes each frame before judging it; kept for debugging, not shown in the app.
+    frame_notes: list[str] = Field(default_factory=list)
     summary: str
     strengths: list[str] = Field(default_factory=list)
     corrections: list[Correction] = Field(default_factory=list)
@@ -72,6 +112,10 @@ class MotionSeries(CamelModel):
     x: list[float]
     y: list[float]
     v: list[float]
+    # Joint angles in degrees per frame, side facing the camera (None where not visible).
+    torso: list[float | None] = Field(default_factory=list)  # lean from vertical
+    hip: list[float | None] = Field(default_factory=list)  # shoulder-hip-knee
+    knee: list[float | None] = Field(default_factory=list)  # hip-knee-ankle
 
 
 class MotionPhases(CamelModel):

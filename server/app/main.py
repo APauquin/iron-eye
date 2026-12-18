@@ -35,7 +35,7 @@ async def health() -> dict[str, str]:
 @app.post("/api/analyze", response_model=AnalysisResult)
 async def analyze(request: AnalyzeRequest) -> AnalysisResult:
     try:
-        return await analyze_frames(request.frames, request.lift)
+        return await analyze_frames(request)
     except ConfigError as exc:
         logger.error("Config error: %s", exc)
         raise HTTPException(status_code=500, detail="Server is not configured. Check the API key.") from exc

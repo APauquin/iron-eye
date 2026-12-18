@@ -13,8 +13,8 @@ pick lift → upload → trim clip
 MediaPipe pose on every frame (30/s)
 POST /api/motion { poses, height }  ───────▶  numpy: bar path, speed, phases,
                                               sticking point, drift  (no AI)
-POST /api/analyze { 6 key frames }  ───────▶  Claude vision coach notes,
-                                              usage + cost logged
+POST /api/analyze { 5 key moments,  ───────▶  Claude vision coach notes,
+  cropped, + measurements }                   usage + cost logged
 frame-by-frame player, metrics,     ◀───────  JSON results
 charts, coach notes
 ```
@@ -114,8 +114,8 @@ npm run lint && npm run typecheck && npm test && npm run build
 - [x] Smoothed, view-aware skeleton overlay with bar trail (MediaPipe full model)
 - [x] Frame-by-frame player with the skeleton and bar path drawn over the video
 - [x] Quick format check before analysis: camera angle, lifter cut off, too far away, hands hidden
-- [ ] Joint angles (hip, knee, back) at each phase
-- [ ] Send the measurements to the AI coach (and fewer, smaller frames)
+- [ ] Joint angles (hip, knee, back) shown in the app (already measured and sent to the coach)
+- [x] Send the measurements to the AI coach (and fewer, smaller frames)
 - [ ] Plate tracking with OpenCV for a more exact bar path
 - [ ] Dockerfile and deployment
 - [ ] Bench press and overhead press

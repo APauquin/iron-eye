@@ -1,5 +1,6 @@
 import { getPoseLandmarker, reserveTimeline, resetPoseLandmarker } from "./pose.ts";
 import type { ClipCapture } from "../types.ts";
+import type { Box } from "./coach.ts";
 
 const SAMPLE_RATE = 30; // frames analysed per second of clip
 const MAX_FRAME_WIDTH = 720;
@@ -109,4 +110,38 @@ export async function sampleClip(file: File, start: number, end: number, count: 
     URL.revokeObjectURL(url);
   }
   return { poses, width: video.videoWidth, height: video.videoHeight };
+}
+
+/** Longest side of a coach frame. The lifter fills it, so it stays sharp while costing far fewer tokens. */
+const COACH_MAX_EDGE = 800;
+
+/**
+ * JPEG frames for the coach at exact times, cropped to `box` (given in capture pixels,
+ * where the capture was `captureWidth` wide).
+ */
+export async function grabFrames(file: File, times: number[], box: Box, captureWidth: number): Promise<string[]> {
+  const { video, url } = await loadVideo(file);
+  try {
+    const scale = video.videoWidth / captureWidth;
+    const sx = box.x * scale;
+    const sy = box.y * scale;
+    const sw = box.width * scale;
+    const sh = box.height * scale;
+    const shrink = Math.min(1, COACH_MAX_EDGE / Math.max(sw, sh));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(sw * shrink);
+    canvas.height = Math.round(sh * shrink);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Your browser can't read video frames.");
+
+    const frames: string[] = [];
+    for (const time of times) {
+      await seek(video, time);
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      frames.push(canvas.toDataURL("image/jpeg", JPEG_QUALITY).split(",")[1]);
+    }
+    return frames;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

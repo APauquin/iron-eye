@@ -7,12 +7,12 @@ from anthropic import AsyncAnthropic
 from anthropic.types import ImageBlockParam, TextBlockParam
 from pydantic import ValidationError
 
-from .models import AnalysisResult
-from .prompts import build_prompt
+from .models import AnalysisResult, AnalyzeRequest
+from .prompts import describe_frame, describe_rep, system_prompt
 from .usage import UsageRecord, record
 
 DEFAULT_MODEL = "claude-haiku-4-5-20251001"
-MAX_TOKENS = 1200
+MAX_TOKENS = 1500
 
 _client: AsyncAnthropic | None = None
 
@@ -47,20 +47,28 @@ def parse_result(text: str) -> AnalysisResult:
         raise AnalysisError("The AI reply was incomplete. Please try again.") from exc
 
 
-def build_content(frames: list[str], lift: str) -> list[ImageBlockParam | TextBlockParam]:
-    content: list[ImageBlockParam | TextBlockParam] = [
-        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": frame}} for frame in frames
-    ]
-    content.append({"type": "text", "text": build_prompt(lift)})
+def build_content(request: AnalyzeRequest) -> list[ImageBlockParam | TextBlockParam]:
+    """Each frame's label and measured angles go right before its image, then the whole-rep numbers."""
+    context = request.context
+    calibrated = context.calibrated if context else False
+    content: list[ImageBlockParam | TextBlockParam] = []
+    for i, frame in enumerate(request.frames):
+        label = request.frame_labels[i] if request.frame_labels else None
+        measured = context.frames[i] if context and context.frames else None
+        content.append({"type": "text", "text": describe_frame(i, label, measured, calibrated)})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": frame}})
+    content.append({"type": "text", "text": describe_rep(context) + " Now review the rep."})
     return content
 
 
-async def analyze_frames(frames: list[str], lift: str) -> AnalysisResult:
+async def analyze_frames(request: AnalyzeRequest) -> AnalysisResult:
     model = os.getenv("CLAUDE_MODEL", DEFAULT_MODEL)
+    lift = request.lift
     message = await get_client().messages.create(
         model=model,
         max_tokens=MAX_TOKENS,
-        messages=[{"role": "user", "content": build_content(frames, lift)}],
+        system=system_prompt(lift),
+        messages=[{"role": "user", "content": build_content(request)}],
     )
 
     # Record before parsing: the tokens are spent even if the reply is unusable.

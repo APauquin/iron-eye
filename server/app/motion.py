@@ -26,6 +26,9 @@ FloatArray = NDArray[np.float64]
 EYE = (2, 5)
 SHOULDER = (11, 12)
 WRIST = (15, 16)
+HIP = (23, 24)
+KNEE = (25, 26)
+ANKLE = (27, 28)
 HEEL = (29, 30)
 
 MIN_VISIBILITY = 0.5
@@ -36,6 +39,9 @@ SMOOTHING_SECONDS = 0.05  # Gaussian sigma applied to the bar position
 STICKING_DROP = 0.85  # a dip below 85% of the earlier peak speed counts
 MIN_ROM_M = 0.08
 PHASE_BAND = 0.02  # fraction of the range treated as 'still resting'
+MIN_ANGLE_COVERAGE = 0.3  # a joint seen in fewer frames than this gets no angles
+CLEAR_BAND = 0.3  # top share of the bar's travel where the feet are out from behind the plates
+MAX_FOOT_SPREAD = 0.25  # ankle movement (share of torso length) above which the feet count as moved
 
 
 class MotionError(ValueError):
@@ -105,6 +111,81 @@ def metres_per_pixel(eye: Track, heel: Track, height_cm: float) -> float | None:
     if upright_px <= 0:
         return None
     return (height_cm / 100) * EYE_HEIGHT_RATIO / upright_px
+
+
+def _joint(
+    frames: list[PoseFrame], pair: tuple[int, int], side: int, width: int, height: int, sigma: float
+) -> Track | None:
+    """A smoothed, gap-filled track for one joint, or None if it was rarely seen."""
+    track = _landmark_track(frames, pair[side], width, height)
+    if track.valid.mean() < MIN_ANGLE_COVERAGE:
+        return None
+    return Track(x=smooth(fill_gaps(track.x), sigma), y=smooth(fill_gaps(track.y), sigma), valid=track.valid)
+
+
+def planted_ankle(ankle: Track, raw: Track, bar_y: FloatArray, torso_px: float) -> Track:
+    """Hold the ankle where it was seen with the bar high, since plates hide it lower down.
+
+    Feet don't move in a squat or deadlift. If they clearly did, the tracked ankle is kept.
+    """
+    top, bottom = float(bar_y.min()), float(bar_y.max())
+    clear = (bar_y <= top + (bottom - top) * CLEAR_BAND) & raw.valid
+    if clear.sum() < 3:
+        return ankle
+    x0, y0 = float(np.median(raw.x[clear])), float(np.median(raw.y[clear]))
+    spread = float(np.max(np.hypot(raw.x[clear] - x0, raw.y[clear] - y0)))
+    if torso_px > 0 and spread > MAX_FOOT_SPREAD * torso_px:
+        return ankle
+    n = len(bar_y)
+    return Track(x=np.full(n, x0), y=np.full(n, y0), valid=np.ones(n, dtype=bool))
+
+
+def joint_angle(a: Track, b: Track, c: Track) -> FloatArray:
+    """Inside angle at b, in degrees (180 = straight)."""
+    ux, uy = a.x - b.x, a.y - b.y
+    vx, vy = c.x - b.x, c.y - b.y
+    cos = (ux * vx + uy * vy) / np.maximum(np.hypot(ux, uy) * np.hypot(vx, vy), 1e-9)
+    return np.asarray(np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))), dtype=np.float64)
+
+
+def torso_lean(shoulder: Track, hip: Track) -> FloatArray:
+    """Torso angle from vertical, in degrees (0 = upright, 90 = horizontal)."""
+    return np.asarray(
+        np.degrees(np.arctan2(np.abs(shoulder.x - hip.x), np.maximum(hip.y - shoulder.y, 1e-9))), dtype=np.float64
+    )
+
+
+@dataclass
+class Angles:
+    torso: FloatArray | None
+    hip: FloatArray | None
+    knee: FloatArray | None
+
+
+def body_angles(frames: list[PoseFrame], side: int, width: int, height: int, sigma: float, bar_y: FloatArray) -> Angles:
+    """Torso lean, hip angle and knee angle per frame, on the side facing the camera.
+
+    Most meaningful from the side; angles are measured on screen, so a turned camera skews them.
+    """
+    shoulder = _joint(frames, SHOULDER, side, width, height, sigma)
+    hip = _joint(frames, HIP, side, width, height, sigma)
+    knee = _joint(frames, KNEE, side, width, height, sigma)
+    ankle = _joint(frames, ANKLE, side, width, height, sigma)
+    if ankle is not None and shoulder is not None and hip is not None:
+        torso_px = float(np.median(np.hypot(shoulder.x - hip.x, shoulder.y - hip.y)))
+        raw_ankle = _landmark_track(frames, ANKLE[side], width, height)
+        ankle = planted_ankle(ankle, raw_ankle, bar_y, torso_px)
+    return Angles(
+        torso=torso_lean(shoulder, hip) if shoulder is not None and hip is not None else None,
+        hip=joint_angle(shoulder, hip, knee) if shoulder is not None and hip is not None and knee is not None else None,
+        knee=joint_angle(hip, knee, ankle) if hip is not None and knee is not None and ankle is not None else None,
+    )
+
+
+def _rounded(values: FloatArray | None, n: int) -> list[float | None]:
+    if values is None:
+        return [None] * n
+    return [round(float(value), 1) for value in values]
 
 
 def _last_index_near(y: FloatArray, start: int, end: int, level: float, below: bool) -> int:
@@ -231,6 +312,8 @@ def analyse_motion(
     x = (bar_x - bar_x[lowest]) * scale
     v = np.gradient(y, t)
 
+    angles = body_angles(frames, side, image_width, image_height, sigma, bar_y)
+
     phases_idx = _phase_indices(lift, y)
     start, end = phases_idx.start, phases_idx.end
     descent_start, bottom = phases_idx.descent_start, phases_idx.bottom
@@ -275,6 +358,9 @@ def analyse_motion(
         x=[round(float(value), 4) for value in x],
         y=[round(float(value), 4) for value in y],
         v=[round(float(value), 4) for value in v],
+        torso=_rounded(angles.torso, n),
+        hip=_rounded(angles.hip, n),
+        knee=_rounded(angles.knee, n),
     )
     return MotionResult(
         calibrated=calibrated,

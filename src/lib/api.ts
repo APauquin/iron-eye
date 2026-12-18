@@ -1,4 +1,4 @@
-import type { AnalysisResult, ClipCapture, LiftId, MotionResult } from "../types.ts";
+import type { AnalysisResult, ClipCapture, CoachContext, LiftId, MotionResult } from "../types.ts";
 
 // Empty in development: Vite proxies /api to the FastAPI server.
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -22,9 +22,12 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return res.json();
 }
 
-/** AI coach notes: the backend holds the API key and calls Claude with a few key frames. */
-export function analyseFrames(frames: string[], lift: LiftId): Promise<AnalysisResult> {
-  return post("/api/analyze", { lift, frames });
+/**
+ * AI coach notes: the backend holds the API key and calls Claude with a few frames.
+ * With `moments`, each frame is labelled with the moment of the rep it shows and sent with what was measured.
+ */
+export function analyseFrames(frames: string[], lift: LiftId, moments?: { labels: string[]; context: CoachContext }): Promise<AnalysisResult> {
+  return post("/api/analyze", { lift, frames, frameLabels: moments?.labels, context: moments?.context });
 }
 
 /** Bar path, speed and phases from every frame's pose. Computed by the backend, no AI cost. */

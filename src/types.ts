@@ -66,7 +66,16 @@ export interface MotionResult {
   detectionRate: number;
   fps: number;
   warnings: string[];
-  series: { t: number[]; x: number[]; y: number[]; v: number[] };
+  series: {
+    t: number[];
+    x: number[];
+    y: number[];
+    v: number[];
+    /** Joint angles in degrees per frame, side facing the camera; null where not visible. */
+    torso: (number | null)[];
+    hip: (number | null)[];
+    knee: (number | null)[];
+  };
   phases: { concentricStart: number; concentricEnd: number; descentStart: number | null; bottom: number | null };
   metrics: {
     romCm: number | null;
@@ -80,4 +89,17 @@ export interface MotionResult {
     descentS: number | null;
     descentVelocity: number | null;
   };
+}
+
+/** Measurements sent with the coach frames, so the coach works from numbers instead of guessing. */
+export interface CoachContext {
+  calibrated: boolean;
+  romCm: number | null;
+  concentricS: number | null;
+  meanVelocity: number | null;
+  peakVelocity: number | null;
+  stickingPointHeightCm: number | null;
+  maxDriftCm: number | null;
+  descentS: number | null;
+  frames: { torsoDeg: number | null; hipDeg: number | null; kneeDeg: number | null; barHeightCm: number | null; barSpeed: number | null }[];
 }

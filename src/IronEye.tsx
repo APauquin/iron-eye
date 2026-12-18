@@ -3,7 +3,8 @@ import { CHECK_FRAMES, FRAME_COUNT, MAX_CLIP_SECONDS, MIN_CLIP_SECONDS } from ".
 import { analyseFrames, analyseMotion } from "./lib/api.ts";
 import { checkFormat } from "./lib/formatCheck.ts";
 import type { FormatIssue } from "./lib/formatCheck.ts";
-import { captureClip, sampleClip } from "./lib/frames.ts";
+import { coachContext, lifterBox, pickCoachMoments } from "./lib/coach.ts";
+import { captureClip, grabFrames, sampleClip } from "./lib/frames.ts";
 import { getPoseLandmarker } from "./lib/pose.ts";
 import { loadHeightCm, saveHeightCm } from "./lib/storage.ts";
 import AnalysingScreen from "./screens/AnalysingScreen.tsx";
@@ -80,11 +81,27 @@ export default function IronEye() {
         setStatus(`Tracking your lift · frame ${done} of ${total}`),
       );
 
-      setStatus("Measuring bar speed & getting coach notes…");
-      const [motionOutcome, coachOutcome] = await Promise.allSettled([
-        analyseMotion(captured, lift.id, heightCm),
-        analyseFrames(captured.keyFrames, lift.id),
-      ]);
+      setStatus("Measuring bar speed & bar path…");
+      const [motionOutcome] = await Promise.allSettled([analyseMotion(captured, lift.id, heightCm)]);
+
+      // The coach sees the key moments of the rep, cropped to the lifter, with the measurements.
+      // If the rep couldn't be measured, it falls back to the evenly spaced key frames.
+      setStatus("Getting coach notes…");
+      const coachRequest = async () => {
+        if (motionOutcome.status === "fulfilled") {
+          const moments = pickCoachMoments(motionOutcome.value, lift.id);
+          if (moments.length > 0) {
+            const times = moments.map((m) => captured.timestamps[m.index]);
+            const box = lifterBox(captured.poses, captured.width, captured.height);
+            const frames = await grabFrames(video.file, times, box, captured.width).catch(() => null);
+            if (frames) {
+              return analyseFrames(frames, lift.id, { labels: moments.map((m) => m.label), context: coachContext(motionOutcome.value, moments) });
+            }
+          }
+        }
+        return analyseFrames(captured.keyFrames, lift.id);
+      };
+      const [coachOutcome] = await Promise.allSettled([coachRequest()]);
 
       if (motionOutcome.status === "rejected" && coachOutcome.status === "rejected") {
         throw motionOutcome.reason;

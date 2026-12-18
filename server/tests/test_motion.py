@@ -5,7 +5,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
-from app.motion import EYE_HEIGHT_RATIO, MotionError, analyse_motion, fill_gaps, smooth
+from app.motion import (
+    EYE_HEIGHT_RATIO,
+    MotionError,
+    Track,
+    analyse_motion,
+    fill_gaps,
+    joint_angle,
+    planted_ankle,
+    smooth,
+    torso_lean,
+)
 
 FPS = 30
 WIDTH = HEIGHT = 1000
@@ -180,3 +190,66 @@ def test_motion_endpoint_reports_untrackable_clip():
     res = client.post("/api/motion", json=body)
     assert res.status_code == 422
     assert "Film from the side" in res.json()["detail"]
+
+
+# ─── Joint angles ────────────────────────────────────────────────────────────
+
+
+def track(xs, ys):
+    xs, ys = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
+    return Track(x=xs, y=ys, valid=~np.isnan(xs))
+
+
+def test_joint_angle_straight_and_right_angle():
+    hip, knee = track([0, 0], [0, 0]), track([0, 0], [100, 100])
+    ankle = track([0, 100], [200, 100])  # straight leg, then shin at 90°
+    assert joint_angle(hip, knee, ankle) == pytest.approx([180, 90])
+
+
+def test_torso_lean_from_vertical():
+    hip = track([0, 0, 0], [100, 100, 100])
+    shoulder = track([0, 100, 100], [0, 0, 100])  # upright, 45°, horizontal
+    assert torso_lean(shoulder, hip) == pytest.approx([0, 45, 90], abs=0.01)
+
+
+def test_ankle_held_where_seen_while_plates_hide_it():
+    # Bar low (large y) for the first half: the model drifts the ankle onto the plate.
+    n = 20
+    bar_y = np.array([900.0] * 10 + list(np.linspace(900, 500, 10)))
+    raw = track([600.0] * 10 + [500.0] * 10, [780.0] * 10 + [850.0] * 10)
+    held = planted_ankle(raw, raw, bar_y, torso_px=300)
+    assert held.x == pytest.approx([500.0] * n)
+    assert held.y == pytest.approx([850.0] * n)
+
+
+def test_ankle_left_alone_when_the_feet_moved():
+    bar_y = np.array(list(np.linspace(900, 500, 20)))
+    raw = track([400.0] * 17 + [700.0] * 3, [850.0] * 20)  # the lifter steps forward near the top
+    assert planted_ankle(raw, raw, bar_y, torso_px=300) is raw
+
+
+def test_angles_reported_per_frame_and_none_when_joints_unseen():
+    result = run("squat", squat_path())
+    n = len(result.series.t)
+    # The synthetic poses don't include hips or knees, so there's nothing to measure.
+    assert result.series.torso == [None] * n
+    assert result.series.knee == [None] * n
+
+
+def test_angles_follow_a_squat():
+    heights = squat_path(depth=0.4)
+    t = [i / FPS for i in range(len(heights))]
+    poses = []
+    for h in heights:
+        pose = make_pose(0, h)
+        depth = (1.45 - h) / 0.4  # 0 standing, 1 at the bottom
+        pose[23] = [0.5, 0.55 + 0.15 * depth, 0.95]  # hip drops
+        pose[25] = [0.5 + 0.12 * depth, 0.72, 0.95]  # knee travels forward
+        pose[27] = [0.5, 0.9, 0.95]  # ankle planted
+        pose[11] = [0.5 + 0.1 * depth, 0.3 + 0.15 * depth, 0.95]  # shoulders lean forward
+        poses.append(pose)
+    result = analyse_motion("squat", t, poses, WIDTH, HEIGHT, LIFTER_CM)
+    standing, bottom = 2, len(heights) // 2
+    assert result.series.knee[standing] > 170
+    assert result.series.knee[bottom] < result.series.knee[standing] - 30
+    assert result.series.torso[bottom] > result.series.torso[standing] + 15
