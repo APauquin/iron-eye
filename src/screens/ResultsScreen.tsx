@@ -10,7 +10,7 @@ import { BODY_PARTS, PRIORITY_STYLES } from "../config/lifts.ts";
 import { COLOURS, FONT_DISPLAY } from "../theme.ts";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import { barPoint, detectView, segmentsFor, smoothPoses } from "../lib/skeleton.ts";
+import { anchorFeet, barPoint, detectView, segmentsFor, smoothPoses } from "../lib/skeleton.ts";
 import type { FormatIssue } from "../lib/formatCheck.ts";
 import type { Segment, ViewInfo } from "../lib/skeleton.ts";
 import type { AnalysisResult, BodyPart, ClipCapture, Correction, Lift, MotionResult } from "../types.ts";
@@ -38,8 +38,10 @@ export default function ResultsScreen({ lift, capture, videoUrl, motion, motionE
   );
   const corrections = [...(coach?.corrections ?? [])].sort((a, b) => PRIORITY_STYLES[a.priority].order - PRIORITY_STYLES[b.priority].order);
   // Smoothed over neighbouring frames, so a single bad detection doesn't distort the figure.
-  const poses = useMemo(() => smoothPoses(capture.poses), [capture.poses]);
-  const info = useMemo(() => detectView(poses, capture.width, capture.height), [poses, capture.width, capture.height]);
+  const smoothed = useMemo(() => smoothPoses(capture.poses), [capture.poses]);
+  const info = useMemo(() => detectView(smoothed, capture.width, capture.height), [smoothed, capture.width, capture.height]);
+  // Feet held where they were seen clearly, so plates hiding them don't throw the figure off.
+  const poses = useMemo(() => anchorFeet(smoothed, info, capture.width, capture.height), [smoothed, info, capture.width, capture.height]);
   const segments = useMemo(() => segmentsFor(info), [info]);
   const barTrack = useMemo(() => poses.map((pose) => barPoint(pose, info)), [poses, info]);
   const [frameIndex, setFrameIndex] = useState(0);

@@ -161,3 +161,59 @@ export function barPoint(pose: RawPose, info: ViewInfo): [number, number] | null
   const wrist = pose[at(L.wrist, info.nearSide)];
   return wrist[2] < MIN_VISIBILITY ? null : [wrist[0], wrist[1]];
 }
+
+// ─── Planted feet ────────────────────────────────────────────────────────────
+
+const FOOT_JOINTS = [L.ankle, L.heel, L.toe] as const;
+/** Share of the bar's vertical range, from the top, counted as "bar well clear of the feet". */
+const CLEAR_BAND = 0.3;
+const MIN_CLEAR_FRAMES = 3;
+/** If an ankle wanders more than this share of the torso length across clear frames, the feet moved: leave them alone. */
+const MAX_FOOT_SPREAD = 0.25;
+
+/**
+ * Feet stay planted through a squat or deadlift, but plates often hide them, especially at the
+ * bottom of a deadlift, and the pose model then guesses, usually landing on the plate.
+ * So each foot joint is placed where it was seen in the frames with the bar highest (feet in
+ * clear view) and held there for the whole clip. If the feet clearly moved, poses are returned unchanged.
+ */
+export function anchorFeet(poses: RawPose[], info: ViewInfo, width: number, height: number): RawPose[] {
+  const bars = poses.map((pose) => barPoint(pose, info)?.[1] ?? null);
+  const known = bars.filter((y): y is number => y !== null);
+  if (known.length < MIN_CLEAR_FRAMES) return poses;
+  const top = Math.min(...known);
+  const bottom = Math.max(...known);
+  const cutoff = top + (bottom - top) * CLEAR_BAND;
+  const clear = poses.filter((pose, i): pose is number[][] => pose !== null && bars[i] !== null && bars[i] <= cutoff);
+  if (clear.length < MIN_CLEAR_FRAMES) return poses;
+
+  const torsoPx = median(
+    clear.map((pose) => {
+      const [s, h] = [pose[at(L.shoulder, info.nearSide)], pose[at(L.hip, info.nearSide)]];
+      return Math.hypot((s[0] - h[0]) * width, (s[1] - h[1]) * height);
+    }),
+  );
+
+  const anchors = new Map<number, number[]>();
+  for (const side of [0, 1] as const) {
+    for (const foot of FOOT_JOINTS) {
+      const joint = at(foot, side);
+      const seen = clear.map((pose) => pose[joint]).filter((p) => p[2] >= MIN_VISIBILITY);
+      if (seen.length < MIN_CLEAR_FRAMES) continue;
+      const anchor = [median(seen.map((p) => p[0])), median(seen.map((p) => p[1])), median(seen.map((p) => p[2]))];
+      if (foot === L.ankle && torsoPx > 0) {
+        const spread = Math.max(...seen.map((p) => Math.hypot((p[0] - anchor[0]) * width, (p[1] - anchor[1]) * height)));
+        if (spread > MAX_FOOT_SPREAD * torsoPx) return poses;
+      }
+      anchors.set(joint, anchor);
+    }
+  }
+  if (anchors.size === 0) return poses;
+
+  return poses.map((pose) => {
+    if (!pose) return pose;
+    const held = pose.map((p) => [...p]);
+    for (const [joint, anchor] of anchors) held[joint] = [...anchor];
+    return held;
+  });
+}

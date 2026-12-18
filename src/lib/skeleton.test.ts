@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RawPose } from "../types.ts";
-import { at, barPoint, detectView, L, segmentsFor, smoothPoses } from "./skeleton.ts";
+import { anchorFeet, at, barPoint, detectView, L, segmentsFor, smoothPoses } from "./skeleton.ts";
 import { facing, pose, sideOn } from "./testPoses.ts";
 
 const W = 720;
@@ -82,5 +82,49 @@ describe("barPoint", () => {
   it("gives nothing when the hand can't be seen", () => {
     const hidden = pose({ [at(L.wrist, 0)]: [0.5, 0.3, 0.1] });
     expect(barPoint(hidden, { view: "side", nearSide: 0, ratio: 0.1 })).toBeNull();
+  });
+});
+
+describe("anchorFeet", () => {
+  const info = { view: "side" as const, nearSide: 0 as const, ratio: 0 };
+  const ankle = at(L.ankle, 0);
+  const toe = at(L.toe, 0);
+
+  /** A deadlift: bar (wrist) starts low by the plates and rises; when it's low, the model puts the ankle on the plate. `feetMove`: the lifter steps forward near the top. */
+  function deadlift(feetMove = false): RawPose[] {
+    return Array.from({ length: 30 }, (_, i) => {
+      const lift = i / 29; // 0 = bar on the floor, 1 = lockout
+      const barLow = lift < 0.5;
+      return sideOn([0.95, 0.4], {
+        [at(L.wrist, 0)]: [0.5, 0.8 - 0.3 * lift],
+        [ankle]: barLow ? [0.6, 0.78] : [feetMove && lift > 0.85 ? 0.75 : 0.5, 0.85],
+        [toe]: barLow ? [0.62, 0.8] : [0.56, 0.88],
+      });
+    });
+  }
+
+  it("holds hidden feet where they were seen with the bar out of the way", () => {
+    const fixed = anchorFeet(deadlift(), info, W, H);
+    expect(fixed[0]![ankle].slice(0, 2)).toEqual([0.5, 0.85]);
+    expect(fixed[0]![toe].slice(0, 2)).toEqual([0.56, 0.88]);
+    expect(fixed[29]![ankle].slice(0, 2)).toEqual([0.5, 0.85]);
+  });
+
+  it("leaves everything else alone", () => {
+    const poses = deadlift();
+    const fixed = anchorFeet(poses, info, W, H);
+    expect(fixed[0]![at(L.knee, 0)]).toEqual(poses[0]![at(L.knee, 0)]);
+    expect(fixed[0]![at(L.wrist, 0)]).toEqual(poses[0]![at(L.wrist, 0)]);
+  });
+
+  it("doesn't pin the feet when they actually moved", () => {
+    const poses = deadlift(true);
+    expect(anchorFeet(poses, info, W, H)).toBe(poses);
+  });
+
+  it("keeps frames with nobody detected empty", () => {
+    const poses = deadlift();
+    poses[3] = null;
+    expect(anchorFeet(poses, info, W, H)[3]).toBeNull();
   });
 });
